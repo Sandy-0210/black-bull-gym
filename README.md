@@ -65,7 +65,7 @@ whose outcome is unknown (for example a timeout) is not retried, to avoid messag
 | Area | State |
 |---|---|
 | Members, plans, subscriptions, plan change, payments, receipts | Built |
-| Trainers, sessions, member portal | Built |
+| Member portal | Built |
 | Reports (CSV, Excel, PDF), dashboard, super admin | Built |
 | WhatsApp automatic sending, webhooks, offers | Built; not yet tried against Meta |
 | Supabase Auth, Storage | Coded; not yet tried against a Supabase project |

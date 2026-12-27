@@ -1,10 +1,9 @@
-import { BarChart3, CalendarCheck, CreditCard, UserCog, Dumbbell, LayoutDashboard, LogOut, Menu, MessageCircle, RefreshCw, Settings as Cog, Shield, Tags, Users } from "lucide-react";
+import { BarChart3, CreditCard, Dumbbell, LayoutDashboard, LogOut, Menu, MessageCircle, RefreshCw, Settings as Cog, Shield, Tags, Users } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { Alert } from "./components/ui";
 import { api } from "./lib/api";
 import Portal from "./pages/Portal";
-import Trainers from "./pages/Trainers";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import MemberProfile from "./pages/MemberProfile";
@@ -29,7 +28,6 @@ const NAV = [
   { to: "/renewals", label: "Renewals", icon: RefreshCw },
   { to: "/reminders", label: "WhatsApp Reminders", icon: MessageCircle },
   { to: "/payments", label: "Payments", icon: CreditCard },
-  { to: "/trainers", label: "Trainers", icon: UserCog },
   { to: "/reports", label: "Reports", icon: BarChart3, owner: true },
   { to: "/settings", label: "Settings", icon: Cog },
 ];
@@ -65,9 +63,7 @@ export default function App() {
   const isOwner = me.roles.includes("OWNER");
   const isStaff = isOwner || me.roles.includes("RECEPTIONIST");
   const isSuper = me.roles.includes("SUPER_ADMIN");
-  const isTrainer = me.roles.includes("TRAINER");
   const nav = isStaff ? NAV.filter((n) => isOwner || !n.owner)
-    : isTrainer ? [{ to: "/trainers", label: "Schedule", icon: CalendarCheck }, { to: "/settings", label: "Settings", icon: Cog }]
     : me.roles.includes("MEMBER") ? [{ to: "/", label: "My membership", icon: Dumbbell }, { to: "/settings", label: "Settings", icon: Cog }]
     : [];
 
@@ -110,7 +106,6 @@ export default function App() {
               <Route path="/reminders" element={<Reminders />} />
               <Route path="/payments" element={<Payments />} />
               {isOwner && <Route path="/reports" element={<Reports />} />}
-              <Route path="/trainers" element={<Trainers />} />
               <Route path="/settings" element={<Settings />} />
               {isSuper && <Route path="/platform" element={<Platform />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
@@ -120,12 +115,8 @@ export default function App() {
               <Route path="/platform" element={<Platform />} />
               <Route path="*" element={<Navigate to="/platform" replace />} />
             </Routes>
-          ) : isTrainer ? (
-            <Routes>
-              <Route path="/trainers" element={<Trainers />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={<Navigate to="/trainers" replace />} />
-            </Routes>
+          ) : !me.roles.includes("MEMBER") ? (
+            <Alert tone="info">This login no longer has access to anything. Ask the gym owner.</Alert>
           ) : (
             <Routes>
               <Route path="/" element={<Portal />} />

@@ -31,22 +31,6 @@ def test_first_run_setup_works_once(db, client):
     assert client.post("/auth/setup", json={**body, "email": "x@example.com"}).status_code == 403
 
 
-def test_trainer_sees_only_their_own_data(gym):
-    mine, other = gym.member(phone="9845012001"), gym.member(phone="9845012002")
-    trainer = gym.post("/trainers", {"name": "Ravi", "compensation": "20000"})
-    gym.post(f"/trainers/{trainer['id']}/assign", {"member_id": mine["id"]})
-    email = f"ravi-{uuid.uuid4().hex[:6]}@example.com"
-    gym.post(f"/trainers/{trainer['id']}/login", {"email": email, "password": PW})
-    coach = sign_in(gym, email)
-    assert [m["id"] for m in gym.get("/trainers", coach)[0]["members"]] == [mine["id"]]
-    assert gym.client.get("/payments", headers=coach).status_code == 403
-    assert "compensation" not in gym.get("/trainers", gym.desk)[0]
-    session = {"trainer_id": trainer["id"], "member_id": mine["id"], "starts_at": "2030-01-01T10:00:00+05:30"}
-    gym.post("/sessions", {**session, "member_id": other["id"]}, who=coach, expect=404)
-    gym.post("/sessions", session, who=coach)
-    gym.post("/sessions", {**session, "starts_at": "2030-01-01T10:30:00+05:30"}, who=coach, expect=409)
-
-
 def test_member_portal_shows_only_own_data(gym):
     member, _ = paid_member(gym, "9845012001")
     _, other_sub = paid_member(gym, "9845012002")
@@ -95,10 +79,8 @@ def test_manual_link_offers_and_erase(gym):
 
 def test_every_report_in_every_format(gym):
     member, _ = paid_member(gym)
-    trainer = gym.post("/trainers", {"name": "Ravi"})
-    gym.post(f"/trainers/{trainer['id']}/assign", {"member_id": member["id"]})
     for name in ("payments", "refunds", "daily_collection", "monthly_revenue", "active", "expired",
-                 "expiring", "registrations", "renewal_conversion", "trainers"):
+                 "expiring", "registrations", "renewal_conversion"):
         for fmt in ("csv", "xlsx", "pdf"):
             r = gym.client.get(f"/reports/{name}.{fmt}", headers=gym.owner)
             assert r.status_code == 200, (name, fmt, r.text)

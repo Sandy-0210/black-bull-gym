@@ -1,6 +1,6 @@
 import { Alert, Badge, Page, Table, useAction, useData } from "../components/ui";
 import { api } from "../lib/api";
-import { day, money, stamp, words } from "../lib/format";
+import { day, money, words } from "../lib/format";
 
 export default function Portal() {
   const { data, error, reload } = useData("/me/overview");
@@ -28,8 +28,6 @@ export default function Portal() {
       <h2 className="font-semibold">Payments</h2>
       <Table head={["Date", "Amount", "Method", "Status", ""]} rows={data.payments.map((p: any) => [day(p.payment_date), money(p.amount), words(p.method), <Badge value={p.status} />,
         p.status === "VERIFIED" && <button className="btn-ghost" onClick={() => action.run(() => api.download(`/me/payments/${p.id}/receipt.pdf`, `${p.receipt_number}.pdf`))}>Receipt</button>])} />
-      <h2 className="font-semibold">Training sessions</h2>
-      <Table head={["When", "Trainer", "Status"]} rows={data.sessions.map((s: any) => [stamp(s.starts_at), s.trainer_name, <Badge value={s.status} />])} />
     </Page>
   );
 }

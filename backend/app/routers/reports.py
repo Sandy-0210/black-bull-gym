@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from ..deps import Ctx, owner
 from ..models import (
-    Member, Payment, PaymentAdjustment, Subscription, Trainer, TrainerAssignment, TrainingSession,
+    Member, Payment, PaymentAdjustment, Subscription,
 )
 from ..services.common import csv_safe
 from .members import summaries
@@ -86,14 +86,6 @@ def build(ctx: Ctx, name: str, start: date, end: date, plan_id: uuid.UUID | None
         rate = f"{round(100 * renewed / len(rows))}%" if rows else "-"
         return (["member_code", "full_name", "plan_name", "expiry_date", "renewed"],
                 rows + [["TOTAL", f"{renewed} of {len(rows)} renewed", "", "", rate]])
-    if name == "trainers":
-        trainers = db.scalars(select(Trainer).where(Trainer.business_id == bid, Trainer.deleted_at.is_(None))).all()
-        assigned = db.scalars(select(TrainerAssignment).where(TrainerAssignment.business_id == bid)).all()
-        sessions = db.scalars(select(TrainingSession).where(TrainingSession.business_id == bid)).all()
-        return (["trainer", "specialisation", "assigned_members", "sessions_completed", "sessions_scheduled"],
-                [[t.name, t.specialisation, sum(a.trainer_id == t.id for a in assigned),
-                  *[sum(s.trainer_id == t.id and s.status == status and start <= s.starts_at.date() <= end
-                        for s in sessions) for status in ("COMPLETED", "SCHEDULED")]] for t in trainers])
     raise HTTPException(404, "Unknown report")
 
 

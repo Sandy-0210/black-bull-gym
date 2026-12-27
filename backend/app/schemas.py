@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 Text120 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Amount = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
@@ -166,32 +166,6 @@ class LoginCreateIn(Body):
     email: EmailStr
     password: Password | None = None
     supabase_user_id: uuid.UUID | None = None
-
-
-class TrainerIn(Body):
-    name: Text120
-    phone: str = Field("", max_length=20)
-    email: str = Field("", max_length=200)
-    specialisation: str = Field("", max_length=200)
-    joining_date: date | None = None
-    availability: str = Field("", max_length=1000)
-    compensation: Amount | None = None
-
-
-class AssignIn(Body):
-    member_id: uuid.UUID
-
-
-class SessionIn(Body):
-    trainer_id: uuid.UUID
-    member_id: uuid.UUID
-    starts_at: AwareDatetime
-    duration_minutes: int = Field(60, ge=15, le=480)
-    notes: str = Field("", max_length=500)
-
-
-class SessionStatusIn(Body):
-    status: Literal["SCHEDULED", "COMPLETED", "CANCELLED"]
 
 
 class CustomMessageIn(Body):
