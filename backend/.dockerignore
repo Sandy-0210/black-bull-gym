@@ -1,0 +1,7 @@
+.venv
+.env
+*.db
+uploads
+.demo-credentials
+__pycache__
+tests

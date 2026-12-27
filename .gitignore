@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.demo-credentials
+*.db
+uploads/
+.venv/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,12 @@
+# Production-style run of the API and the scheduler. Settings come from backend/.env
+services:
+  api:
+    build: ./backend
+    env_file: backend/.env
+    ports: ["8020:8020"]
+    restart: unless-stopped
+  worker:
+    build: ./backend
+    env_file: backend/.env
+    command: python -m app.worker
+    restart: unless-stopped
