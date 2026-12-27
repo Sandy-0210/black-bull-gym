@@ -168,6 +168,10 @@ def test_bill_link_needs_verified_payment_and_consent(gym, monkeypatch):
     assert gym.client.put("/settings", headers=gym.owner, json=info).is_success
     paid_member(gym)
     payment = gym.get("/payments")[0]
+    before = len(gym.get("/whatsapp/messages"))
+    preview = gym.post(f"/whatsapp/bill/{payment['id']}?preview=true", {})
+    assert preview["filename"].endswith(".pdf") and "instagram.com" in preview["text"]
+    assert len(gym.get("/whatsapp/messages")) == before and not copies
     sent = gym.post(f"/whatsapp/bill/{payment['id']}", {})
     assert sent["url"].startswith("https://api.whatsapp.com/send?phone=") and sent["filename"].endswith(".pdf")
     assert "instagram.com" in sent["url"] and sent["copied"] and copies == [(b"%PDF", sent["filename"])]

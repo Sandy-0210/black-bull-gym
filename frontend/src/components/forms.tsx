@@ -142,7 +142,7 @@ export function PaymentForm({ subscription, onClose, onDone }: { subscription: a
       <Modal title="Payment received" onClose={close}>
         <div className="space-y-3 text-center">
           <p className="text-sm text-zinc-300">{money(paid.amount)} recorded · bill {paid.receipt_number}</p>
-          <div className="flex flex-wrap justify-center gap-2"><BillButton paymentId={paid.id} className="btn" /><button className="btn-ghost" onClick={close}>Done</button></div>
+          <div className="flex flex-wrap justify-center gap-2"><BillButton paymentId={paid.id} className="btn" eager /><button className="btn-ghost" onClick={close}>Done</button></div>
         </div>
       </Modal>
     );

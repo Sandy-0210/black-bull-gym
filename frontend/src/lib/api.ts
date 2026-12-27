@@ -61,6 +61,7 @@ export const api = {
     return request(path, { method: "PUT", body: form });
   },
   blobUrl: async (path: string) => URL.createObjectURL(await (await request(path)).blob()),
+  blob: async (path: string) => (await request(path)).blob(),
   async download(path: string, filename: string) {
     const url = await api.blobUrl(path);
     const link = Object.assign(document.createElement("a"), { href: url, download: filename });

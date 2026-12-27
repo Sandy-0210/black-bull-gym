@@ -216,7 +216,7 @@ def open_message(message_id: uuid.UUID, ctx: Ctx = Depends(staff)):
 
 
 @router.post("/bill/{payment_id}")
-def bill_message(payment_id: uuid.UUID, request: Request, ctx: Ctx = Depends(staff)):
+def bill_message(payment_id: uuid.UUID, request: Request, preview: bool = False, ctx: Ctx = Depends(staff)):
     """Chat link to go with a bill PDF that staff attach by hand (a chat link cannot carry a file)."""
     payment = get_owned(ctx, Payment, payment_id, "Payment")
     if payment.status != "VERIFIED":
@@ -232,6 +232,9 @@ def bill_message(payment_id: uuid.UUID, request: Request, ctx: Ctx = Depends(sta
     gym_settings = ctx.db.scalar(select(BusinessSettings).where(BusinessSettings.business_id == ctx.business_id))
     if gym_settings and gym_settings.instagram_url:
         message.body += f"\n\nFollow us on Instagram: {gym_settings.instagram_url}"
+    filename = f"{payment.receipt_number}.pdf"
+    if preview:  # what the browser needs to share the PDF itself; nothing is recorded
+        return {"text": message.body, "filename": filename}
     message.status = "MANUAL"
     # The same news is then not left waiting in the "To send" list.
     waiting = ["TO_SEND", "FAILED"]
@@ -245,7 +248,6 @@ def bill_message(payment_id: uuid.UUID, request: Request, ctx: Ctx = Depends(sta
         other.status, other.error = "SKIPPED", "Sent with the bill"
     ctx.db.add(message)
     audit(ctx.db, ctx.business_id, ctx.user.id, "SEND_BILL", "payment", payment.id)
-    filename = f"{payment.receipt_number}.pdf"
     pdf = build_receipt(ctx, payment)
     url = _chat_url(member.whatsapp_number, message.body)
     ctx.db.commit()
