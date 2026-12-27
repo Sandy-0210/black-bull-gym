@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +30,16 @@ class Settings(BaseSettings):
 
     anthropic_api_key: str = ""  # enables the AI assistant
     assistant_model: str = "claude-opus-5-6"
+
+    @field_validator("database_url")
+    @classmethod
+    def _clean_database_url(cls, value: str) -> str:
+        # Dashboards keep pasted quotes and spaces; some hosts give the old postgres:// scheme
+        value = value.strip().strip("\"'").strip()
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix):]
+        return value
 
     def check_production(self) -> None:
         if self.app_env != "production":

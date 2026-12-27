@@ -1,4 +1,5 @@
 from sqlalchemy import create_engine, event, text
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import get_settings
@@ -12,7 +13,13 @@ def make_engine(url: str):
     kwargs = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
-    engine = create_engine(url, **kwargs)
+    try:
+        engine = create_engine(url, **kwargs)
+    except (ArgumentError, ValueError):
+        # "from None": the original error could put the password in the logs
+        raise RuntimeError(
+            "DATABASE_URL is not a valid database URL. Expected "
+            "postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME") from None
     if url.startswith("sqlite"):
         @event.listens_for(engine, "connect")
         def _fk_on(conn, _):

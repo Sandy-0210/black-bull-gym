@@ -8,7 +8,8 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.config import get_settings
+from app.config import Settings, get_settings
+from app.db import make_engine
 from app.deps import today_for
 from app.models import Business, Member, Subscription, WhatsAppMessage
 from app.services import whatsapp
@@ -260,3 +261,15 @@ def test_receipt_refund_reports_and_checkin(gym):
     for name in ("payments", "refunds", "expiring", "registrations", "attendance"):
         assert gym.client.get(f"/reports/{name}.csv", headers=gym.owner).is_success
     assert "'=HYPERLINK" in gym.client.get("/members/export.csv", headers=gym.owner).text
+
+
+@pytest.mark.parametrize("raw", [
+    "postgres://u:p@h/db", "postgresql://u:p@h/db", ' "postgresql+psycopg://u:p@h/db" \n'])
+def test_database_url_is_cleaned(raw):
+    assert Settings(database_url=raw).database_url == "postgresql+psycopg://u:p@h/db"
+
+
+def test_bad_database_url_is_reported_without_its_value():
+    with pytest.raises(RuntimeError, match="DATABASE_URL") as error:
+        make_engine("secret-value")
+    assert "secret-value" not in str(error.value)
