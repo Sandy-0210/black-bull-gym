@@ -24,8 +24,7 @@ const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/members", label: "Members", icon: Users },
   { to: "/plans", label: "Membership Plans", icon: Tags },
-  { to: "/subscriptions", label: "Subscriptions", icon: Dumbbell },
-  { to: "/renewals", label: "Renewals", icon: RefreshCw },
+  { to: "/subscriptions", label: "Subscriptions & Renewals", icon: RefreshCw },
   { to: "/reminders", label: "WhatsApp Reminders", icon: MessageCircle },
   { to: "/payments", label: "Payments", icon: CreditCard },
   { to: "/reports", label: "Reports", icon: BarChart3, owner: true },
@@ -101,8 +100,7 @@ export default function App() {
               <Route path="/members" element={<Members />} />
               <Route path="/members/:id" element={<MemberProfile />} />
               <Route path="/plans" element={<Plans />} />
-              <Route path="/subscriptions" element={<Subscriptions key="all" />} />
-              <Route path="/renewals" element={<Subscriptions key="renewals" renewals />} />
+              <Route path="/subscriptions" element={<Subscriptions />} />
               <Route path="/reminders" element={<Reminders />} />
               <Route path="/payments" element={<Payments />} />
               {isOwner && <Route path="/reports" element={<Reports />} />}

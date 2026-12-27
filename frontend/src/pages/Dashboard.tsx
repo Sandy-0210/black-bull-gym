@@ -44,8 +44,8 @@ export default function Dashboard() {
   const k = data.kpis;
   const cards: [string, React.ReactNode, string?][] = [
     ["Total members", k.total_members, "/members"], ["Active members", k.active_members],
-    ["Expiring in 7 days", k.expiring_7_days, "/renewals"], ["Expiring today", k.expiring_today, "/renewals"],
-    ["Expired", k.expired, "/renewals"], ["New this month", k.new_this_month],
+    ["Expiring in 7 days", k.expiring_7_days, "/subscriptions?status=EXPIRING_SOON"], ["Expiring today", k.expiring_today, "/subscriptions?status=EXPIRING_SOON"],
+    ["Expired", k.expired, "/subscriptions?status=EXPIRED"], ["New this month", k.new_this_month],
     ...(isOwner ? [["Revenue this month", money(k.monthly_revenue), "/payments"] as [string, React.ReactNode, string]] : []),
     ["Pending payments", money(k.pending_payments), "/subscriptions"],
     ["Reminders sent (month)", k.whatsapp_sent, "/reminders"], ["Failed messages (month)", k.whatsapp_failed, "/reminders"],

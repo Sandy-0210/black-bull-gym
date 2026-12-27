@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMe } from "../App";
 import { WhatsAppButton } from "../components/extras";
 import { PaymentForm, RenewForm } from "../components/forms";
@@ -96,32 +96,30 @@ export function SubscriptionActions({ sub, onDone }: { sub: any; onDone: () => v
   );
 }
 
-export default function Subscriptions({ renewals }: { renewals?: boolean }) {
-  const statuses = renewals ? ["EXPIRING_SOON", "EXPIRED", "PENDING_PAYMENT"] : ["", "ACTIVE", "EXPIRING_SOON", "EXPIRED", "PENDING_PAYMENT", "FROZEN", "CANCELLED"];
-  const [status, setStatus] = useState(statuses[0]);
+const STATUSES = ["", "ACTIVE", "EXPIRING_SOON", "EXPIRED", "PENDING_PAYMENT", "FROZEN", "CANCELLED"];
+
+export default function Subscriptions() {
+  const [params, setParams] = useSearchParams();
+  const status = params.get("status") ?? "";
   const [renew, setRenew] = useState<any>(null);
   const { data, error, reload } = useData<any[]>(`/subscriptions?limit=1000${status ? `&status=${status}` : ""}`);
-  // A member who already renewed has a later subscription and needs no follow-up.
-  const all = useData<any[]>("/subscriptions?limit=1000");
-  const rows = (data ?? []).filter((s) => !renewals || status === "PENDING_PAYMENT" ||
-    !(all.data ?? []).some((o) => o.member_id === s.member_id && o.status !== "CANCELLED" && o.id !== s.id && o.created_at > s.created_at));
-  const refresh = () => { reload(); all.reload(); };
+  const followUp = status === "EXPIRING_SOON" || status === "EXPIRED";
   return (
-    <Page title={renewals ? "Renewals" : "Subscriptions"} error={error}>
+    <Page title="Subscriptions & Renewals" error={error}>
       <div className="flex flex-wrap gap-2">
-        {statuses.map((s) => <button key={s} className={status === s ? "btn" : "btn-ghost"} onClick={() => setStatus(s)}>{s ? words(s) : "All"}</button>)}
+        {STATUSES.map((s) => <button key={s} className={status === s ? "btn" : "btn-ghost"} onClick={() => setParams(s ? { status: s } : {}, { replace: true })}>{s ? words(s) : "All"}</button>)}
       </div>
       <Table head={["Member", "Plan", "Start", "Expiry", "Amount", "Balance", "Status", ""]} empty={data ? "Nothing to show." : "Loading…"}
-        rows={rows.map((s) => [
+        rows={(data ?? []).map((s) => [
           <Link to={`/members/${s.member_id}`} className="hover:text-bull">{s.member_name} <span className="text-zinc-500">{s.member_code}</span></Link>,
           s.plan_name, day(s.start_date), day(s.expiry_date), money(s.final_amount), money(s.balance), <Badge value={s.effective_status} />,
           <div className="flex justify-end gap-2">
-            {renewals && status !== "PENDING_PAYMENT" && <WhatsAppButton memberId={s.member_id} template={status === "EXPIRED" ? "REMINDER_EXPIRED" : "REMINDER_7_DAYS"} />}
-            {renewals && status !== "PENDING_PAYMENT" && <button className="btn" onClick={() => setRenew({ id: s.member_id, full_name: s.member_name })}>Renew</button>}
-            <SubscriptionActions sub={s} onDone={refresh} />
+            {followUp && <WhatsAppButton memberId={s.member_id} template={status === "EXPIRED" ? "REMINDER_EXPIRED" : "REMINDER_7_DAYS"} />}
+            {followUp && <button className="btn" onClick={() => setRenew({ id: s.member_id, full_name: s.member_name })}>Renew</button>}
+            <SubscriptionActions sub={s} onDone={reload} />
           </div>,
         ])} />
-      {renew && <RenewForm member={renew} onClose={() => setRenew(null)} onDone={refresh} />}
+      {renew && <RenewForm member={renew} onClose={() => setRenew(null)} onDone={reload} />}
     </Page>
   );
 }

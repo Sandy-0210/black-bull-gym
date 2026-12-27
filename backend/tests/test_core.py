@@ -289,3 +289,17 @@ def test_total_paid_leaves_out_cancelled_memberships(gym):
     assert total() == 9000
     cancel(upgraded)
     assert total() == 0
+
+
+def test_renewed_member_leaves_the_expired_list(gym):
+    member = gym.member()
+    old = gym.subscribe(member, gym.plan())
+    gym.pay(old)
+    gym.post(f"/subscriptions/{old['id']}/adjust-dates",
+             {"reason": "test", "start_date": "2020-01-01", "expiry_date": "2020-01-31"})
+    expired = lambda: [s["id"] for s in gym.get("/subscriptions?status=EXPIRED")]
+    assert expired() == [old["id"]]
+    new = gym.subscribe(member, gym.plan(3, "2700"))
+    assert expired() == [old["id"]]  # not paid yet
+    gym.pay(new)
+    assert expired() == []

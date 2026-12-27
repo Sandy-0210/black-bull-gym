@@ -6,6 +6,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 
 from ..deps import Ctx, get_owned, owner, staff
 from ..models import (
@@ -80,6 +81,12 @@ def list_subscriptions(status: str = "", limit: int = Query(200, ge=1, le=1000),
     }
     if status:
         query = query.where(*conditions.get(status, [Subscription.status == status]))
+    if status in ("EXPIRED", "EXPIRING_SOON"):
+        # A member who has already renewed (paid, running later) needs no follow-up.
+        later = aliased(Subscription)
+        query = query.where(~select(later.id).where(
+            later.member_id == Subscription.member_id, later.status.in_(("ACTIVE", "FROZEN")),
+            later.expiry_date > Subscription.expiry_date).exists())
     return [_sub_view(ctx, s, m, soon) for s, m in ctx.db.execute(query.limit(limit))]
 
 
