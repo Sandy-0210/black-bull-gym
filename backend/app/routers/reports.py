@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from ..deps import Ctx, owner
 from ..models import (
-    Attendance, Member, Payment, PaymentAdjustment, Subscription, Trainer, TrainerAssignment, TrainingSession,
+    Member, Payment, PaymentAdjustment, Subscription, Trainer, TrainerAssignment, TrainingSession,
 )
 from ..services.common import csv_safe
 from .members import summaries
@@ -75,13 +75,6 @@ def build(ctx: Ctx, name: str, start: date, end: date, plan_id: uuid.UUID | None
             field = "expiry_date" if name == "expiring" else "registration_date"
             picked = sorted((m for m in members if m[field] and start <= m[field] <= end), key=lambda m: m[field])
         return MEMBER_COLUMNS, [[m[c] for c in MEMBER_COLUMNS] for m in picked]
-    if name == "attendance":
-        return (["date", "member_id", "member", "check_in_utc", "check_out_utc", "method"],
-                [[a.visit_date, m.member_code, m.full_name, a.check_in_at.replace(tzinfo=None),
-                  a.check_out_at and a.check_out_at.replace(tzinfo=None), a.method] for a, m in db.execute(
-                    select(Attendance, Member).join(Member, Member.id == Attendance.member_id)
-                    .where(Attendance.business_id == bid, Attendance.visit_date.between(start, end))
-                    .order_by(Attendance.check_in_at))])
     if name == "renewal_conversion":
         subs = db.execute(select(Subscription, Member).join(Member, Member.id == Subscription.member_id)
                           .where(Subscription.business_id == bid,

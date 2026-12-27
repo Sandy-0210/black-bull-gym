@@ -1,25 +1,20 @@
-"""Dashboard, attendance, reports, notifications and gym settings."""
-import hashlib
-import hmac
+"""Dashboard, notifications and gym settings."""
 import uuid
-from collections import Counter
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dateutil.relativedelta import relativedelta
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, select
 
-from ..config import get_settings
 from ..db import set_tenant
 from ..deps import Ctx, get_owned, owner, staff
 from ..models import (
-    Attendance, Business, BusinessSettings, Member, Notification, Payment, PaymentAdjustment,
+    Business, BusinessSettings, Member, Notification, Payment, PaymentAdjustment,
     Subscription, User, UserRole, WhatsAppMessage, utcnow,
 )
-from ..schemas import GymSettingsIn, QrIn, StaffIn
+from ..schemas import GymSettingsIn, StaffIn
 from ..services.common import audit, row_dict
 from ..services.onboarding import create_user
 from ..services.subscriptions import amount_paid
@@ -62,9 +57,6 @@ def dashboard(ctx: Ctx = Depends(staff)):
             "new": sum(not s.is_renewal for s in activated),
         })
 
-    week_ago = today - timedelta(days=13)
-    visits = dict(db.execute(select(Attendance.visit_date, func.count()).where(
-        Attendance.business_id == bid, Attendance.visit_date >= week_ago).group_by(Attendance.visit_date)).all())
     plans: dict[str, int] = {}
     for m in covered:
         plans[m["plan_name"]] = plans.get(m["plan_name"], 0) + 1
@@ -86,9 +78,6 @@ def dashboard(ctx: Ctx = Depends(staff)):
     recent_payments = db.execute(select(Payment, Member).join(Member, Member.id == Payment.member_id)
                                  .where(Payment.business_id == bid)
                                  .order_by(Payment.created_at.desc()).limit(6)).all()
-    checkins = db.execute(select(Attendance, Member).join(Member, Member.id == Attendance.member_id)
-                          .where(Attendance.business_id == bid, Attendance.visit_date == today)
-                          .order_by(Attendance.check_in_at.desc()).limit(8)).all()
     activated_subs = [s for s in subs if s.status in ("ACTIVE", "FROZEN") or s.activated_at]
     retention = []
     for month in months:
@@ -113,143 +102,18 @@ def dashboard(ctx: Ctx = Depends(staff)):
             "expiring_today": sum(1 for m in covered if m["expiry_date"] == today),
             "expired": len(lapsed),
             "new_this_month": sum(m["registration_date"] >= month_start for m in members),
-            "attendance_today": visits.get(today, 0),
             "monthly_revenue": monthly[-1]["revenue"] if ctx.is_owner else None,
             "pending_payments": float(pending_total),
             "whatsapp_sent": sum(wa.get(s, 0) for s in SENT), "whatsapp_failed": wa.get("FAILED", 0),
         },
         "monthly": monthly if ctx.is_owner else [{**m, "revenue": None} for m in monthly],
-        "daily_attendance": [{"day": (week_ago + timedelta(days=i)).strftime("%d %b"),
-                              "visits": visits.get(week_ago + timedelta(days=i), 0)} for i in range(14)],
         "plan_distribution": [{"name": n, "value": v} for n, v in sorted(plans.items())],
         "upcoming_renewals": [brief(m) for m in upcoming[:8]],
         "follow_up": [brief(m) for m in lapsed[:8]],
         "recent_members": [brief(m) for m in sorted(members, key=lambda m: m["created_at"], reverse=True)[:6]],
         "recent_payments": [{"id": p.id, "member_name": m.full_name, "amount": p.amount, "method": p.method,
                              "status": p.status, "date": p.payment_date} for p, m in recent_payments],
-        "todays_checkins": [{"id": a.id, "member_name": m.full_name, "at": a.check_in_at} for a, m in checkins],
     }
-
-
-# ---- attendance -----------------------------------------------------------
-
-@router.get("/attendance")
-def attendance(day: date | None = None, ctx: Ctx = Depends(staff)):
-    day = day or ctx.today()
-    rows = ctx.db.execute(select(Attendance, Member).join(Member, Member.id == Attendance.member_id)
-                          .where(Attendance.business_id == ctx.business_id, Attendance.visit_date == day)
-                          .order_by(Attendance.check_in_at.desc()))
-    return [{**row_dict(a), "member_name": m.full_name, "member_code": m.member_code} for a, m in rows]
-
-
-@router.post("/attendance/check-in/{member_id}", status_code=201)
-def check_in(member_id: uuid.UUID, ctx: Ctx = Depends(staff)):
-    member = get_owned(ctx, Member, member_id, "Member")
-    today = ctx.today()
-    covered = ctx.db.scalar(select(Subscription.id).where(
-        Subscription.member_id == member.id, Subscription.status == "ACTIVE",
-        Subscription.start_date <= today, Subscription.expiry_date >= today).limit(1))
-    if not (member.is_active and covered):
-        raise HTTPException(409, f"{member.full_name} has no active membership today")
-    # Close a visit left open on an earlier day.
-    for stale in ctx.db.scalars(select(Attendance).where(
-            Attendance.member_id == member.id, Attendance.check_out_at.is_(None), Attendance.visit_date < today)):
-        stale.check_out_at = stale.check_in_at
-    ctx.db.flush()
-    visit = Attendance(business_id=ctx.business_id, member_id=member.id, visit_date=today)
-    ctx.db.add(visit)
-    try:
-        ctx.db.commit()
-    except IntegrityError:
-        ctx.db.rollback()
-        raise HTTPException(409, "Already checked in")
-    return row_dict(visit)
-
-
-@router.post("/attendance/{visit_id}/check-out")
-def check_out(visit_id: uuid.UUID, ctx: Ctx = Depends(staff)):
-    visit = get_owned(ctx, Attendance, visit_id, "Visit")
-    if visit.check_out_at:
-        raise HTTPException(409, "Already checked out")
-    visit.check_out_at = utcnow()
-    ctx.db.commit()
-    return row_dict(visit)
-
-
-# ---- QR check-in and visit insights ----------------------------------------
-
-def qr_code_for(business_id, member_id) -> str:
-    """Signed, so a member card cannot be forged from a member ID."""
-    secret = (get_settings().encryption_key or get_settings().jwt_secret).encode()
-    mac = hmac.new(secret, f"qr:{business_id}:{member_id}".encode(), hashlib.sha256).hexdigest()[:24]
-    return f"GYM1.{member_id.hex}.{mac}"
-
-
-@router.get("/attendance/qr/{member_id}")
-def member_qr(member_id: uuid.UUID, ctx: Ctx = Depends(staff)):
-    member = get_owned(ctx, Member, member_id, "Member")
-    return {"code": qr_code_for(ctx.business_id, member.id)}
-
-
-@router.post("/attendance/qr")
-def scan(body: QrIn, ctx: Ctx = Depends(staff)):
-    """First scan checks in; a later scan (after 5 minutes) checks out."""
-    try:
-        _, hex_id, _ = body.code.split(".")
-        member_id = uuid.UUID(hex_id)
-    except ValueError:
-        raise HTTPException(422, "Not a membership QR code")
-    if not hmac.compare_digest(body.code.encode(), qr_code_for(ctx.business_id, member_id).encode()):
-        raise HTTPException(422, "This QR code is not valid for this gym")
-    member = get_owned(ctx, Member, member_id, "Member")
-    visit = ctx.db.scalar(select(Attendance).where(
-        Attendance.member_id == member.id, Attendance.check_out_at.is_(None),
-        Attendance.visit_date == ctx.today()))
-    if visit:
-        started = visit.check_in_at if visit.check_in_at.tzinfo else visit.check_in_at.replace(tzinfo=timezone.utc)
-        if utcnow() - started < timedelta(minutes=5):
-            return {"action": "ALREADY_IN", "member": member.full_name}
-        visit.check_out_at = utcnow()
-        ctx.db.commit()
-        return {"action": "CHECKED_OUT", "member": member.full_name}
-    check_in(member.id, ctx)
-    ctx.db.execute(update(Attendance).where(Attendance.member_id == member.id, Attendance.check_out_at.is_(None))
-                   .values(method="QR"))
-    ctx.db.commit()
-    return {"action": "CHECKED_IN", "member": member.full_name}
-
-
-def inactive_members(ctx: Ctx, days: int) -> list[dict]:
-    """Members with a live membership who have not visited for `days` days."""
-    today = ctx.today()
-    cutoff = today - timedelta(days=days)
-    last = dict(ctx.db.execute(select(Attendance.member_id, func.max(Attendance.visit_date))
-                               .where(Attendance.business_id == ctx.business_id)
-                               .group_by(Attendance.member_id)).all())
-    members = summaries(ctx, ctx.db.scalars(select(Member).where(Member.business_id == ctx.business_id)).all())
-    return [{"id": m["id"], "member_code": m["member_code"], "full_name": m["full_name"], "phone": m["phone"],
-             "last_visit": last.get(m["id"])} for m in members
-            if m["status"] in ("ACTIVE", "EXPIRING_SOON") and m["registration_date"] <= cutoff
-            and (last.get(m["id"]) is None or last[m["id"]] <= cutoff)]
-
-
-@router.get("/attendance/insights")
-def insights(ctx: Ctx = Depends(staff)):
-    today, zone = ctx.today(), ZoneInfo(ctx.business.timezone)
-    days = ctx.db.scalar(select(BusinessSettings.inactive_after_days).where(
-        BusinessSettings.business_id == ctx.business_id)) or 15
-    rows = ctx.db.execute(select(Attendance.check_in_at, Attendance.visit_date, Member.full_name)
-                          .join(Member, Member.id == Attendance.member_id)
-                          .where(Attendance.business_id == ctx.business_id,
-                                 Attendance.visit_date >= today - timedelta(days=29))).all()
-    hours, frequent, month = Counter(), Counter(), 0
-    for at, visit_date, name in rows:
-        hours[(at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(zone).hour] += 1
-        frequent[name] += 1
-        month += visit_date >= today.replace(day=1)
-    return {"inactive_after_days": days, "inactive": inactive_members(ctx, days), "month_visits": month,
-            "peak_hours": [{"hour": f"{h:02d}:00", "visits": hours[h]} for h in sorted(hours)],
-            "frequent": [{"name": n, "visits": v} for n, v in frequent.most_common(10)]}
 
 
 # ---- notifications and settings -------------------------------------------

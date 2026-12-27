@@ -1,20 +1,7 @@
-import QRCode from "qrcode";
 import { MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, supabase } from "../lib/api";
 import { Alert, Field, Modal, useAction } from "./ui";
-
-export function QrImage({ code, name }: { code: string; name: string }) {
-  const [url, setUrl] = useState("");
-  useEffect(() => { QRCode.toDataURL(code, { width: 512, margin: 2 }).then(setUrl); }, [code]);
-  if (!url) return null;
-  return (
-    <div className="space-y-3 text-center">
-      <img src={url} alt={`Check-in QR code for ${name}`} className="mx-auto w-56 rounded-lg" />
-      <a className="btn-ghost" href={url} download={`qr-${name}.png`}>Download QR</a>
-    </div>
-  );
-}
 
 /** Opens WhatsApp with the message filled in; the staff member presses send. Needs no Meta setup. */
 export function WhatsAppButton({ memberId, template, onDone, label = "WhatsApp" }: { memberId: string; template: string; onDone?: () => void; label?: string }) {

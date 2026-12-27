@@ -1,4 +1,4 @@
-"""Trainers, sessions, workout plans and the member's own portal."""
+"""Trainers, sessions and the member's own portal."""
 import uuid
 from datetime import timedelta, timezone
 from decimal import Decimal
@@ -6,20 +6,18 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import delete, select
 
-from ..deps import Ctx, get_owned, owner, require, staff
+from ..deps import Ctx, get_owned, owner, require
 from ..models import (
-    Attendance, Member, Payment, Subscription, Trainer, TrainerAssignment, TrainingSession,
-    WorkoutExercise, WorkoutPlan, WorkoutProgress, utcnow,
+    Member, Payment, Subscription, Trainer, TrainerAssignment, TrainingSession, utcnow,
 )
 from ..schemas import (
-    AssignIn, ConsentIn, LoginCreateIn, SessionIn, SessionStatusIn, TrainerIn, WorkoutIn,
+    AssignIn, ConsentIn, LoginCreateIn, SessionIn, SessionStatusIn, TrainerIn,
 )
 from ..db import set_tenant
 from ..services.common import audit, row_dict
 from ..services.onboarding import create_user
 from ..services.subscriptions import amount_paid, effective_status
 from .memberships import receipt
-from .operations import qr_code_for
 
 router = APIRouter()
 coach = require("OWNER", "TRAINER")
@@ -169,85 +167,6 @@ def session_status(session_id: uuid.UUID, body: SessionStatusIn, ctx: Ctx = Depe
     ctx.db.commit()
 
 
-# ---- workout plans ---------------------------------------------------------
-
-@router.get("/training/members")
-def training_members(ctx: Ctx = Depends(coach)):
-    query = select(Member).where(Member.business_id == ctx.business_id, Member.is_active)
-    if not ctx.is_owner:
-        trainer = _trainer_for(ctx)
-        if not trainer:
-            return []
-        query = query.join(TrainerAssignment, TrainerAssignment.member_id == Member.id).where(
-            TrainerAssignment.trainer_id == trainer.id)
-    return [{"id": m.id, "full_name": m.full_name, "member_code": m.member_code}
-            for m in ctx.db.scalars(query.order_by(Member.full_name))]
-
-
-def workouts_for(ctx: Ctx, member_id: uuid.UUID) -> list[dict]:
-    result = []
-    since = ctx.today() - timedelta(days=90)
-    for plan in ctx.db.scalars(select(WorkoutPlan).where(WorkoutPlan.member_id == member_id)
-                               .order_by(WorkoutPlan.created_at.desc())):
-        exercises = ctx.db.scalars(select(WorkoutExercise).where(WorkoutExercise.plan_id == plan.id)
-                                   .order_by(WorkoutExercise.day, WorkoutExercise.created_at)).all()
-        done = ctx.db.scalars(select(WorkoutProgress).where(
-            WorkoutProgress.exercise_id.in_([e.id for e in exercises]),
-            WorkoutProgress.completed_on >= since)).all()
-        result.append({**row_dict(plan), "exercises": [{
-            **row_dict(e), "completions": sum(d.exercise_id == e.id for d in done),
-            "done_today": any(d.exercise_id == e.id and d.completed_on == ctx.today() for d in done),
-        } for e in exercises]})
-    return result
-
-
-@router.get("/training/members/{member_id}/workouts")
-def member_workouts(member_id: uuid.UUID, ctx: Ctx = Depends(coach)):
-    return workouts_for(ctx, _visible_member(ctx, member_id).id)
-
-
-@router.post("/training/members/{member_id}/workouts", status_code=201)
-def create_workout(member_id: uuid.UUID, body: WorkoutIn, ctx: Ctx = Depends(coach)):
-    member = _visible_member(ctx, member_id)
-    if body.start_date and body.end_date and body.end_date < body.start_date:
-        raise HTTPException(422, "End date cannot be before the start date")
-    trainer = _trainer_for(ctx)
-    plan = WorkoutPlan(business_id=ctx.business_id, member_id=member.id, trainer_id=trainer and trainer.id,
-                       **body.model_dump(exclude={"exercises"}))
-    ctx.db.add(plan)
-    ctx.db.flush()
-    for item in body.exercises:
-        ctx.db.add(WorkoutExercise(business_id=ctx.business_id, plan_id=plan.id, **item.model_dump()))
-        ctx.db.flush()
-    ctx.db.commit()
-    return {"id": plan.id}
-
-
-@router.post("/training/workouts/{plan_id}/delete", status_code=204)
-def delete_workout(plan_id: uuid.UUID, ctx: Ctx = Depends(coach)):
-    plan = get_owned(ctx, WorkoutPlan, plan_id, "Workout plan")
-    _visible_member(ctx, plan.member_id)
-    ids = select(WorkoutExercise.id).where(WorkoutExercise.plan_id == plan.id)
-    ctx.db.execute(delete(WorkoutProgress).where(WorkoutProgress.exercise_id.in_(ids)))
-    ctx.db.execute(delete(WorkoutExercise).where(WorkoutExercise.plan_id == plan.id))
-    ctx.db.delete(plan)
-    ctx.db.commit()
-
-
-def _mark_done(ctx: Ctx, exercise: WorkoutExercise) -> None:
-    if not ctx.db.scalar(select(WorkoutProgress.id).where(
-            WorkoutProgress.exercise_id == exercise.id, WorkoutProgress.completed_on == ctx.today())):
-        ctx.db.add(WorkoutProgress(business_id=ctx.business_id, exercise_id=exercise.id, completed_on=ctx.today()))
-    ctx.db.commit()
-
-
-@router.post("/training/exercises/{exercise_id}/done", status_code=204)
-def coach_done(exercise_id: uuid.UUID, ctx: Ctx = Depends(coach)):
-    exercise = get_owned(ctx, WorkoutExercise, exercise_id, "Exercise")
-    _visible_member(ctx, ctx.db.get(WorkoutPlan, exercise.plan_id).member_id)
-    _mark_done(ctx, exercise)
-
-
 # ---- member portal ---------------------------------------------------------
 
 def _self(ctx: Ctx) -> Member:
@@ -267,7 +186,6 @@ def overview(ctx: Ctx = Depends(member_only)):
     return {
         "member": {k: getattr(member, k) for k in (
             "full_name", "member_code", "phone", "email", "registration_date", "whatsapp_opt_in", "marketing_opt_in")},
-        "qr_code": qr_code_for(ctx.business_id, member.id),
         "expiry_date": final, "remaining_days": (final - today).days if final else None,
         "subscriptions": [{
             "id": s.id, "plan_name": s.plan_name, "start_date": s.start_date, "expiry_date": s.expiry_date,
@@ -277,10 +195,6 @@ def overview(ctx: Ctx = Depends(member_only)):
         "payments": [{k: getattr(p, k) for k in ("id", "payment_date", "amount", "method", "status", "receipt_number")}
                      for p in db.scalars(select(Payment).where(Payment.member_id == member.id)
                                          .order_by(Payment.created_at.desc()))],
-        "attendance": [{"visit_date": a.visit_date, "check_in_at": a.check_in_at, "check_out_at": a.check_out_at}
-                       for a in db.scalars(select(Attendance).where(Attendance.member_id == member.id)
-                                           .order_by(Attendance.check_in_at.desc()).limit(60))],
-        "workouts": workouts_for(ctx, member.id),
         "sessions": _sessions(ctx, TrainingSession.member_id == member.id),
     }
 
@@ -290,14 +204,6 @@ def own_receipt(payment_id: uuid.UUID, ctx: Ctx = Depends(member_only)) -> Respo
     if get_owned(ctx, Payment, payment_id, "Payment").member_id != _self(ctx).id:
         raise HTTPException(404, "Payment not found")
     return receipt(payment_id, ctx)
-
-
-@router.post("/me/exercises/{exercise_id}/done", status_code=204)
-def own_done(exercise_id: uuid.UUID, ctx: Ctx = Depends(member_only)):
-    exercise = get_owned(ctx, WorkoutExercise, exercise_id, "Exercise")
-    if ctx.db.get(WorkoutPlan, exercise.plan_id).member_id != _self(ctx).id:
-        raise HTTPException(404, "Exercise not found")
-    _mark_done(ctx, exercise)
 
 
 @router.put("/me/consent", status_code=204)

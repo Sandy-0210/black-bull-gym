@@ -13,7 +13,6 @@ const REPORTS = [
   ["expiring", "Upcoming renewals", "Expiry date falls in the range; set a future end date."],
   ["renewal_conversion", "Renewal conversion", "Of memberships ending in the range, how many renewed."],
   ["registrations", "Registrations", "Members who joined in the range."],
-  ["attendance", "Attendance", "Check-ins and check-outs."],
   ["trainers", "Trainers", "Assigned members and sessions."],
 ];
 

@@ -1,13 +1,10 @@
-import { BarChart3, Bot, CalendarCheck, ClipboardList, CreditCard, UserCog, Dumbbell, LayoutDashboard, LogOut, Menu, MessageCircle, RefreshCw, Settings as Cog, Shield, Tags, Users } from "lucide-react";
+import { BarChart3, CalendarCheck, CreditCard, UserCog, Dumbbell, LayoutDashboard, LogOut, Menu, MessageCircle, RefreshCw, Settings as Cog, Shield, Tags, Users } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { Alert } from "./components/ui";
 import { api } from "./lib/api";
-import Assistant from "./pages/Assistant";
-import Attendance from "./pages/Attendance";
 import Portal from "./pages/Portal";
 import Trainers from "./pages/Trainers";
-import Workouts from "./pages/Workouts";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import MemberProfile from "./pages/MemberProfile";
@@ -32,11 +29,8 @@ const NAV = [
   { to: "/renewals", label: "Renewals", icon: RefreshCw },
   { to: "/reminders", label: "WhatsApp Reminders", icon: MessageCircle },
   { to: "/payments", label: "Payments", icon: CreditCard },
-  { to: "/attendance", label: "Attendance", icon: CalendarCheck },
   { to: "/trainers", label: "Trainers", icon: UserCog },
-  { to: "/workouts", label: "Workout Plans", icon: ClipboardList, owner: true },
   { to: "/reports", label: "Reports", icon: BarChart3, owner: true },
-  { to: "/assistant", label: "AI Assistant", icon: Bot },
   { to: "/settings", label: "Settings", icon: Cog },
 ];
 
@@ -73,7 +67,7 @@ export default function App() {
   const isSuper = me.roles.includes("SUPER_ADMIN");
   const isTrainer = me.roles.includes("TRAINER");
   const nav = isStaff ? NAV.filter((n) => isOwner || !n.owner)
-    : isTrainer ? [{ to: "/workouts", label: "Workout Plans", icon: ClipboardList }, { to: "/trainers", label: "Schedule", icon: CalendarCheck }, { to: "/settings", label: "Settings", icon: Cog }]
+    : isTrainer ? [{ to: "/trainers", label: "Schedule", icon: CalendarCheck }, { to: "/settings", label: "Settings", icon: Cog }]
     : me.roles.includes("MEMBER") ? [{ to: "/", label: "My membership", icon: Dumbbell }, { to: "/settings", label: "Settings", icon: Cog }]
     : [];
 
@@ -115,11 +109,8 @@ export default function App() {
               <Route path="/renewals" element={<Subscriptions key="renewals" renewals />} />
               <Route path="/reminders" element={<Reminders />} />
               <Route path="/payments" element={<Payments />} />
-              <Route path="/attendance" element={<Attendance />} />
               {isOwner && <Route path="/reports" element={<Reports />} />}
-              {isOwner && <Route path="/workouts" element={<Workouts />} />}
               <Route path="/trainers" element={<Trainers />} />
-              <Route path="/assistant" element={<Assistant />} />
               <Route path="/settings" element={<Settings />} />
               {isSuper && <Route path="/platform" element={<Platform />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
@@ -131,10 +122,9 @@ export default function App() {
             </Routes>
           ) : isTrainer ? (
             <Routes>
-              <Route path="/workouts" element={<Workouts />} />
               <Route path="/trainers" element={<Trainers />} />
               <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={<Navigate to="/workouts" replace />} />
+              <Route path="*" element={<Navigate to="/trainers" replace />} />
             </Routes>
           ) : (
             <Routes>

@@ -2,10 +2,8 @@ from app.services import whatsapp
 from app.config import get_settings
 import uuid
 from datetime import timedelta
-from types import SimpleNamespace as NS
 
 from app.models import Business, Subscription
-from app.routers import assistant
 from app.deps import today_for
 
 PW = "another-pass-123"
@@ -33,20 +31,18 @@ def test_first_run_setup_works_once(db, client):
     assert client.post("/auth/setup", json={**body, "email": "x@example.com"}).status_code == 403
 
 
-def test_trainer_sees_only_assigned_members(gym):
+def test_trainer_sees_only_their_own_data(gym):
     mine, other = gym.member(phone="9845012001"), gym.member(phone="9845012002")
     trainer = gym.post("/trainers", {"name": "Ravi", "compensation": "20000"})
     gym.post(f"/trainers/{trainer['id']}/assign", {"member_id": mine["id"]})
     email = f"ravi-{uuid.uuid4().hex[:6]}@example.com"
     gym.post(f"/trainers/{trainer['id']}/login", {"email": email, "password": PW})
     coach = sign_in(gym, email)
-    assert [m["id"] for m in gym.get("/training/members", coach)] == [mine["id"]]
-    plan = {"name": "Push", "exercises": [{"day": 1, "name": "Bench", "sets": 3, "reps": 10}]}
-    gym.post(f"/training/members/{mine['id']}/workouts", plan, who=coach)
-    gym.post(f"/training/members/{other['id']}/workouts", plan, who=coach, expect=404)
+    assert [m["id"] for m in gym.get("/trainers", coach)[0]["members"]] == [mine["id"]]
     assert gym.client.get("/payments", headers=coach).status_code == 403
     assert "compensation" not in gym.get("/trainers", gym.desk)[0]
     session = {"trainer_id": trainer["id"], "member_id": mine["id"], "starts_at": "2030-01-01T10:00:00+05:30"}
+    gym.post("/sessions", {**session, "member_id": other["id"]}, who=coach, expect=404)
     gym.post("/sessions", session, who=coach)
     gym.post("/sessions", {**session, "starts_at": "2030-01-01T10:30:00+05:30"}, who=coach, expect=409)
 
@@ -64,16 +60,6 @@ def test_member_portal_shows_only_own_data(gym):
     assert gym.client.get(f"/me/payments/{other_payment['id']}/receipt.pdf", headers=me).status_code == 404
     own = view["payments"][0]["id"]
     assert gym.client.get(f"/me/payments/{own}/receipt.pdf", headers=me).content.startswith(b"%PDF")
-
-
-def test_qr_check_in(gym, other_gym):
-    member, _ = paid_member(gym)
-    code = gym.get(f"/attendance/qr/{member['id']}")["code"]
-    assert gym.post("/attendance/qr", {"code": code})["action"] == "CHECKED_IN"
-    assert gym.post("/attendance/qr", {"code": code})["action"] == "ALREADY_IN"
-    gym.post("/attendance/qr", {"code": code[:-1] + ("0" if code[-1] != "0" else "1")}, expect=422)
-    other_gym.post("/attendance/qr", {"code": code}, expect=422)
-    assert gym.get("/attendance/insights")["frequent"][0]["visits"] == 1
 
 
 def test_change_plan_gives_credit_and_replaces_on_payment(db, gym):
@@ -112,42 +98,11 @@ def test_every_report_in_every_format(gym):
     trainer = gym.post("/trainers", {"name": "Ravi"})
     gym.post(f"/trainers/{trainer['id']}/assign", {"member_id": member["id"]})
     for name in ("payments", "refunds", "daily_collection", "monthly_revenue", "active", "expired",
-                 "expiring", "registrations", "attendance", "renewal_conversion", "trainers"):
+                 "expiring", "registrations", "renewal_conversion", "trainers"):
         for fmt in ("csv", "xlsx", "pdf"):
             r = gym.client.get(f"/reports/{name}.{fmt}", headers=gym.owner)
             assert r.status_code == 200, (name, fmt, r.text)
     assert gym.client.get("/reports/payments.csv", headers=gym.desk).status_code == 403
-
-
-class FakeClient:
-    """Stands in for the Anthropic API: asks for one tool, then answers."""
-
-    def __init__(self, tool, args):
-        self.calls = []
-        turns = [NS(stop_reason="tool_use", content=[NS(type="tool_use", id="t1", name=tool, input=args)]),
-                 NS(stop_reason="end_turn", content=[NS(type="text", text="done")])]
-
-        def create(**kwargs):
-            self.calls.append(kwargs)
-            return turns[len(self.calls) - 1]
-
-        self.beta = NS(messages=NS(create=create))
-
-    def result(self):
-        return self.calls[-1]["messages"][-1]["content"][0]
-
-
-def test_assistant_reads_only_own_gym_and_respects_role(monkeypatch, gym, other_gym):
-    paid_member(gym)
-    other_gym.member(phone="9845019999", full_name="Secret Person")
-    fake = FakeClient("membership_summary", {})
-    monkeypatch.setattr(assistant, "make_client", lambda: fake)
-    assert gym.post("/assistant/ask", {"question": "how many?"})["answer"] == "done"
-    assert '"total": 1' in fake.result()["content"]
-
-    fake = FakeClient("revenue_between", {"start": "2000-01-01", "end": "2100-01-01"})
-    assert gym.post("/assistant/ask", {"question": "revenue?"}, who=gym.desk)["answer"] == "done"
-    assert fake.result()["is_error"] and "revenue_between" not in [t["name"] for t in fake.calls[0]["tools"]]
 
 
 def test_messages_wait_for_manual_sending_without_meta(db, gym, monkeypatch):

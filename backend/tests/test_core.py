@@ -245,20 +245,17 @@ def test_reply_stop_opts_member_out(db, gym):
     assert gym.get(f"/members/{member['id']}")["member"]["whatsapp_opt_in"] is False
 
 
-def test_receipt_refund_reports_and_checkin(gym):
+def test_receipt_refund_and_reports(gym):
     member = gym.member(phone="9845012346", full_name="=HYPERLINK(1)")
     sub = gym.subscribe(member, gym.plan())
-    gym.post(f"/attendance/check-in/{member['id']}", expect=409)  # not yet paid
     payment = gym.pay(sub)
     pdf = gym.client.get(f"/payments/{payment['id']}/receipt.pdf", headers=gym.owner)
     assert pdf.content.startswith(b"%PDF")
-    gym.post(f"/attendance/check-in/{member['id']}")
-    gym.post(f"/attendance/check-in/{member['id']}", expect=409)
     gym.post(f"/payments/{payment['id']}/refunds/new", {"amount": "200", "reason": "goodwill"})
     gym.post(f"/payments/{payment['id']}/refunds/new", {"amount": "900", "reason": "too much"}, expect=409)
     assert float(gym.sub(sub)["balance"]) == 200
     assert gym.get("/dashboard")["kpis"]["monthly_revenue"] == 800
-    for name in ("payments", "refunds", "expiring", "registrations", "attendance"):
+    for name in ("payments", "refunds", "expiring", "registrations"):
         assert gym.client.get(f"/reports/{name}.csv", headers=gym.owner).is_success
     assert "'=HYPERLINK" in gym.client.get("/members/export.csv", headers=gym.owner).text
 

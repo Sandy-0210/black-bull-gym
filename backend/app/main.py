@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
 from .config import get_settings
-from .routers import assistant, auth, members, memberships, operations, platform, reports, training, whatsapp
+from .routers import auth, members, memberships, operations, platform, reports, training, whatsapp
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("api")
@@ -34,7 +34,7 @@ def create_app() -> FastAPI:
         log.warning("Integrity error: %s", type(exc.orig).__name__)
         return JSONResponse({"detail": "That conflicts with an existing record"}, status_code=409)
 
-    for module in (auth, members, memberships, whatsapp, operations, training, reports, assistant, platform):
+    for module in (auth, members, memberships, whatsapp, operations, training, reports, platform):
         app.include_router(module.router)
 
     @app.get("/health")

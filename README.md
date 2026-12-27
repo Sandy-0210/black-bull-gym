@@ -60,23 +60,15 @@ message filled in; you press send. History shows it as "Opened in WhatsApp".
 Reminders go only to members who opted in; offers need a separate consent. Replying STOP opts out. A send
 whose outcome is unknown (for example a timeout) is not retried, to avoid messaging someone twice.
 
-## AI assistant
-
-Add `ANTHROPIC_API_KEY` to `backend/.env` and restart. It is read-only and sends member names, IDs, plans,
-dates and balances to Anthropic when needed to answer.
-
 ## Status
 
 | Area | State |
 |---|---|
 | Members, plans, subscriptions, plan change, payments, receipts | Built |
-| Attendance, QR check-in, visit insights | Built; camera scanning not yet tried with a real camera |
-| Trainers, sessions, workout plans, member portal | Built |
+| Trainers, sessions, member portal | Built |
 | Reports (CSV, Excel, PDF), dashboard, super admin | Built |
 | WhatsApp automatic sending, webhooks, offers | Built; not yet tried against Meta |
-| AI assistant | Built; not yet tried against the live Claude API |
 | Supabase Auth, Storage | Coded; not yet tried against a Supabase project |
 | SaaS billing, online payment gateway, biometric hardware | Later phases in the specification |
 
-Other limits: PDFs render Latin characters only; a QR code is static, so a member could share a screenshot;
-login rate limiting is per API process.
+Other limits: PDFs render Latin characters only; login rate limiting is per API process.

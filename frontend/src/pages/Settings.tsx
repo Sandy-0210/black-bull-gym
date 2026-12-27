@@ -22,7 +22,6 @@ function Gym() {
       <h2 className="font-semibold sm:col-span-2">Gym details</h2>
       {field("name", "Gym name")}{field("timezone", "Timezone")}{field("address", "Address (on receipts)")}{field("contact_phone", "Contact phone")}
       {field("instagram_url", "Instagram link (added to bill messages)")}
-      {field("inactive_after_days", "Flag members not seen for (days)", "number")}
       {field("expiring_soon_days", "“Expiring soon” window (days)", "number")}{field("reminder_hour", "Send reminders from (hour, 0–23)", "number")}
       {action.error && <div className="sm:col-span-2"><Alert>{action.error}</Alert></div>}
       <button className="btn sm:col-span-2" disabled={action.busy}>{saved ? "Saved" : "Save"}</button>

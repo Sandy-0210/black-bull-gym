@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { useMe } from "../App";
 import { Alert, Badge, Page, useAction, useData } from "../components/ui";
 import { api } from "../lib/api";
-import { clock, day, money, words } from "../lib/format";
+import { day, money, words } from "../lib/format";
 
 const tooltip = { contentStyle: { background: "#141417", border: "1px solid #27272c", borderRadius: 8 }, cursor: { fill: "#ffffff0a" } };
 
@@ -46,7 +46,6 @@ export default function Dashboard() {
     ["Total members", k.total_members, "/members"], ["Active members", k.active_members],
     ["Expiring in 7 days", k.expiring_7_days, "/renewals"], ["Expiring today", k.expiring_today, "/renewals"],
     ["Expired", k.expired, "/renewals"], ["New this month", k.new_this_month],
-    ["Attendance today", k.attendance_today, "/attendance"],
     ...(isOwner ? [["Revenue this month", money(k.monthly_revenue), "/payments"] as [string, React.ReactNode, string]] : []),
     ["Pending payments", money(k.pending_payments), "/subscriptions"],
     ["Reminders sent (month)", k.whatsapp_sent, "/reminders"], ["Failed messages (month)", k.whatsapp_failed, "/reminders"],
@@ -77,7 +76,6 @@ export default function Dashboard() {
         {isOwner && <Chart title="Monthly revenue (₹)" data={data.monthly} x="month" series={[["revenue", "Revenue", "#dc2626"]]} />}
         <Chart title="Member registrations" data={data.monthly} x="month" series={[["registrations", "Registrations", "#dc2626"]]} />
         <Chart title="Activations: new vs renewals" data={data.monthly} x="month" series={[["new", "New", "#dc2626"], ["renewals", "Renewals", "#a1a1aa"]]} />
-        <Chart title="Daily attendance (14 days)" data={data.daily_attendance} x="day" series={[["visits", "Visits", "#dc2626"]]} />
         <Chart title="Expiry trend (next 6 months)" data={data.expiry_trend} x="month" series={[["expiring", "Expiring", "#dc2626"]]} />
         <Chart title="Retention: % of ended memberships renewed" data={data.retention} x="month" series={[["rate", "Renewed %", "#dc2626"]]} />
         <Chart title="Active members by plan" data={data.plan_distribution} x="name" series={[["value", "Members", "#dc2626"]]} />
@@ -91,9 +89,6 @@ export default function Dashboard() {
         ))} />
         <List title="Failed WhatsApp messages" empty="None." items={data.failed_messages.map((f: any) => (
           <><span>{words(f.key)}</span><Link to="/reminders" className="truncate text-zinc-400">{f.body}</Link></>
-        ))} />
-        <List title="Today's check-ins" empty="No check-ins yet today." items={data.todays_checkins.map((c: any) => (
-          <><span>{c.member_name}</span><span className="text-zinc-400">{clock(c.at)}</span></>
         ))} />
       </div>
     </Page>

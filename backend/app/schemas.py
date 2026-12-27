@@ -194,28 +194,6 @@ class SessionStatusIn(Body):
     status: Literal["SCHEDULED", "COMPLETED", "CANCELLED"]
 
 
-class ExerciseIn(Body):
-    day: int = Field(ge=1, le=7)
-    name: Text120
-    sets: int | None = Field(None, ge=1, le=100)
-    reps: int | None = Field(None, ge=1, le=1000)
-    duration_seconds: int | None = Field(None, ge=1, le=36000)
-    rest_seconds: int | None = Field(None, ge=0, le=3600)
-    notes: str = Field("", max_length=300)
-
-
-class WorkoutIn(Body):
-    name: Text120
-    start_date: date | None = None
-    end_date: date | None = None
-    notes: str = Field("", max_length=1000)
-    exercises: list[ExerciseIn] = Field(min_length=1, max_length=100)
-
-
-class QrIn(Body):
-    code: str = Field(max_length=100)
-
-
 class CustomMessageIn(Body):
     text: str = Field(min_length=1, max_length=900)
     audience: Literal["ANNOUNCEMENT", "OFFER"] = "ANNOUNCEMENT"
@@ -234,13 +212,3 @@ class ChangePlanIn(ReasonIn):
 class ConsentIn(Body):
     whatsapp_opt_in: bool
     marketing_opt_in: bool
-
-
-class ChatTurn(Body):
-    role: Literal["user", "assistant"]
-    text: str = Field(min_length=1, max_length=8000)
-
-
-class AskIn(Body):
-    question: str = Field(min_length=2, max_length=1000)
-    history: list[ChatTurn] = Field(default_factory=list, max_length=12)

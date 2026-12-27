@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useMe } from "../App";
 import { MemberForm, PaymentForm, RenewForm } from "../components/forms";
-import { LoginDialog, QrImage, WhatsAppButton } from "../components/extras";
+import { LoginDialog, WhatsAppButton } from "../components/extras";
 import { Alert, Badge, Modal, Page, Table, useAction, useData } from "../components/ui";
 import { SubscriptionActions } from "./Subscriptions";
 import { PaymentActions } from "./Payments";
 import { api } from "../lib/api";
-import { clock, day, money, stamp, words } from "../lib/format";
+import { day, money, stamp, words } from "../lib/format";
 
 function Photo({ id, has, name, onChange }: { id: string; has: boolean; name: string; onChange: () => void }) {
   const [url, setUrl] = useState("");
@@ -46,7 +46,6 @@ export default function MemberProfile() {
   const [chosen, setTemplate] = useState("");
   const action = useAction();
   const [done, setDone] = useState("");
-  const [qr, setQr] = useState("");
   if (!data) return <Page title="Member" error={error}>{!error && <p className="text-zinc-500">Loading…</p>}</Page>;
   const m = data.member;
   const current = data.current;
@@ -63,12 +62,10 @@ export default function MemberProfile() {
         {receipt && <button className="btn-ghost" onClick={() => action.run(() => api.download(`/payments/${receipt.id}/receipt.pdf`, `${receipt.receipt_number}.pdf`))}>Latest receipt</button>}
         <button className="btn-ghost" onClick={() => setDialog("edit")}>Edit member</button>
         {m.whatsapp_opt_in && data.subscriptions.some((s: any) => s.expiry_date) && <WhatsAppButton memberId={m.id} template={template} onDone={reload} />}
-        <button className="btn-ghost" onClick={() => action.run(async () => { setQr((await api.get(`/attendance/qr/${m.id}`)).code); setDialog("qr"); })}>QR code</button>
         {isOwner && !m.has_login && m.is_active && <button className="btn-ghost" onClick={() => setDialog("login")}>Create portal login</button>}
         {isOwner && !m.is_active && <button className="btn-ghost" onClick={() => {
           if (window.confirm(`Permanently erase ${m.full_name}'s personal data? Payments are kept. This cannot be undone.`)) action.run(async () => { await api.post(`/members/${m.id}/erase`); reload(); });
         }}>Erase personal data</button>}
-        <button className="btn-ghost" onClick={() => action.run(async () => { await api.post(`/attendance/check-in/${m.id}`); setDone("Checked in."); reload(); })}>Check in</button>
         {isOwner && <button className="btn-ghost" onClick={() => {
           const verb = m.is_active ? "deactivate" : "reactivate";
           if (window.confirm(`${words(verb)} ${m.full_name}? Their history is kept.`)) action.run(async () => { await api.post(`/members/${m.id}/${verb}`); reload(); });
@@ -86,13 +83,12 @@ export default function MemberProfile() {
           <Info label="Current plan" value={current?.plan_name} /><Info label="Start date" value={day(current?.start_date)} />
           <Info label="Expiry date" value={day(m.expiry_date)} /><Info label="Remaining days" value={data.remaining_days} />
           <Info label="Total paid" value={money(data.total_paid)} /><Info label="Outstanding" value={money(data.outstanding)} />
-          <Info label="Visits (month / total)" value={`${data.month_visits} / ${data.total_visits}`} /><Info label="Last visit" value={day(data.attendance[0]?.visit_date)} />
           {m.admin_notes && <Info label="Admin notes" value={m.admin_notes} />}
           {isOwner && m.medical_notes && <Info label="Medical notes" value={m.medical_notes} />}
         </dl>
       </section>
       <div className="flex gap-2 overflow-x-auto">
-        {["Membership", "Payments", "Attendance", "Communication"].map((t) => (
+        {["Membership", "Payments", "Communication"].map((t) => (
           <button key={t} onClick={() => setTab(t)} className={tab === t ? "btn" : "btn-ghost"}>{t}</button>
         ))}
       </div>
@@ -114,9 +110,6 @@ export default function MemberProfile() {
           <Badge value={p.status} />, <PaymentActions payment={p} onDone={reload} />,
         ])} />
       )}
-      {tab === "Attendance" && (
-        <Table head={["Date", "Check in", "Check out"]} rows={data.attendance.map((a: any) => [day(a.visit_date), clock(a.check_in_at), clock(a.check_out_at)])} />
-      )}
       {tab === "Communication" && (
         <>
           <div className="flex flex-wrap gap-2">
@@ -134,7 +127,6 @@ export default function MemberProfile() {
           ])} />
         </>
       )}
-      {dialog === "qr" && <Modal title={`Check-in code · ${m.member_code}`} onClose={() => setDialog("")}><QrImage code={qr} name={m.member_code} /></Modal>}
       {dialog === "login" && <LoginDialog path={`/members/${m.id}/login`} name={m.full_name} onClose={() => setDialog("")} onDone={reload} />}
       {dialog === "edit" && <MemberForm member={m} onClose={() => setDialog("")} onSaved={() => { setDialog(""); reload(); }} />}
       {dialog === "renew" && <RenewForm member={m} onClose={() => setDialog("")} onDone={reload} />}

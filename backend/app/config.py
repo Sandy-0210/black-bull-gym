@@ -28,9 +28,6 @@ class Settings(BaseSettings):
 
     upload_dir: str = "./uploads"
 
-    anthropic_api_key: str = ""  # enables the AI assistant
-    assistant_model: str = "claude-opus-5-6"
-
     @field_validator("database_url")
     @classmethod
     def _clean_database_url(cls, value: str) -> str:

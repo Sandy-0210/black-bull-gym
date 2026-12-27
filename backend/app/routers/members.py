@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select
 from ..config import get_settings
 from ..deps import Ctx, get_owned, owner, staff
 from ..models import (
-    Attendance, Business, BusinessSettings, Member, Payment, Subscription, SubscriptionHistory, User,
+    Business, BusinessSettings, Member, Payment, Subscription, SubscriptionHistory, User,
     WhatsAppMessage, utcnow,
 )
 from ..schemas import LoginCreateIn, MemberIn
@@ -167,16 +167,11 @@ def profile(member_id: uuid.UUID, ctx: Ctx = Depends(staff)):
                           "paid": paid, "balance": balance})
     payments = db.scalars(select(Payment).where(Payment.member_id == member.id)
                           .order_by(Payment.created_at.desc())).all()
-    visits = db.scalars(select(Attendance).where(Attendance.member_id == member.id)
-                        .order_by(Attendance.check_in_at.desc()).limit(60)).all()
     messages = db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.member_id == member.id)
                           .order_by(WhatsAppMessage.created_at.desc()).limit(50)).all()
     events = db.scalars(select(SubscriptionHistory)
                         .where(SubscriptionHistory.subscription_id.in_([s.id for s in subs]))
                         .order_by(SubscriptionHistory.created_at.desc())).all()
-    total_visits = db.scalar(select(func.count()).select_from(Attendance).where(Attendance.member_id == member.id))
-    month_visits = db.scalar(select(func.count()).select_from(Attendance).where(
-        Attendance.member_id == member.id, Attendance.visit_date >= today.replace(day=1)))
     summary = summaries(ctx, [member])[0]
     current = current_subscription(list(subs), today)
     return {
@@ -186,7 +181,6 @@ def profile(member_id: uuid.UUID, ctx: Ctx = Depends(staff)):
         "subscriptions": sub_views, "history": [row_dict(e) for e in events],
         "payments": [row_dict(p, exclude=("idempotency_key",)) for p in payments],
         "total_paid": sum((s["paid"] for s in sub_views), 0), "outstanding": outstanding,
-        "attendance": [row_dict(v) for v in visits], "total_visits": total_visits, "month_visits": month_visits,
         "messages": [row_dict(m) for m in messages],
     }
 
