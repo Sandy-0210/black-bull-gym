@@ -270,3 +270,22 @@ def test_bad_database_url_is_reported_without_its_value():
     with pytest.raises(RuntimeError, match="DATABASE_URL") as error:
         make_engine("secret-value")
     assert "secret-value" not in str(error.value)
+
+
+def test_total_paid_leaves_out_cancelled_memberships(gym):
+    member = gym.member()
+    total = lambda: float(gym.get(f"/members/{member['id']}")["total_paid"])
+
+    def cancel(sub):
+        gym.post(f"/subscriptions/{sub['id']}/cancel", {"reason": "test"})
+
+    first = gym.subscribe(member, gym.plan())
+    gym.pay(first)
+    assert total() == 1000
+    # A plan change carries the old money over, so it still counts.
+    upgraded = gym.post(f"/subscriptions/{first['id']}/change-plan",
+                        {"plan_id": gym.plan(12, "9000")["id"], "reason": "upgrade", "idempotency_key": "change-0002"})
+    gym.pay(upgraded)
+    assert total() == 9000
+    cancel(upgraded)
+    assert total() == 0

@@ -152,6 +152,12 @@ def export_members(ctx: Ctx = Depends(owner)):
                     headers={"Content-Disposition": 'attachment; filename="members.csv"'})
 
 
+def _counts_as_paid(sub: Subscription, subs: list[Subscription]) -> bool:
+    """Cancelled money is left out, unless a plan change carried it over to a membership that still counts."""
+    return sub.status != "CANCELLED" or any(
+        new.replaces_id == sub.id and new.activated_at and _counts_as_paid(new, subs) for new in subs)
+
+
 @router.get("/{member_id}")
 def profile(member_id: uuid.UUID, ctx: Ctx = Depends(staff)):
     member = get_owned(ctx, Member, member_id, "Member")
@@ -180,7 +186,7 @@ def profile(member_id: uuid.UUID, ctx: Ctx = Depends(staff)):
         "remaining_days": max((summary["expiry_date"] - today).days, 0) if summary["expiry_date"] else None,
         "subscriptions": sub_views, "history": [row_dict(e) for e in events],
         "payments": [row_dict(p, exclude=("idempotency_key",)) for p in payments],
-        "total_paid": sum((s["paid"] for s in sub_views), 0), "outstanding": outstanding,
+        "total_paid": sum((view["paid"] for sub, view in zip(subs, sub_views) if _counts_as_paid(sub, subs)), 0), "outstanding": outstanding,
         "messages": [row_dict(m) for m in messages],
     }
 
