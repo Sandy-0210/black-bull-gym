@@ -115,7 +115,8 @@ def receipt_pdf(business, settings, member, sub, payment, balance) -> bytes:
     band(y - 1)
     total_line(y + 0.7, "Paid now", money(payment.amount), "B", size=11)
     y += 11
-    total_line(y, "Balance due", money(balance), "B", RED if balance > 0 else INK)
+    if balance > 0:
+        total_line(y, "Pending amount", money(balance), "B", RED)
 
     # Payment details and status stamp, level with the totals.
     y += 12
