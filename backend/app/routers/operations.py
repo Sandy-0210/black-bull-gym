@@ -168,7 +168,7 @@ def save_gym(body: GymSettingsIn, ctx: Ctx = Depends(staff)):
 
 
 @router.get("/staff")
-def list_staff(ctx: Ctx = Depends(staff)):
+def list_staff(ctx: Ctx = Depends(owner_only)):
     rows = ctx.db.execute(select(User, UserRole.role).join(UserRole, UserRole.user_id == User.id)
                           .where(User.business_id == ctx.business_id, UserRole.role != "MEMBER").order_by(User.full_name))
     return [{"id": u.id, "email": u.email, "full_name": u.full_name, "role": r, "is_active": u.is_active}
@@ -176,9 +176,7 @@ def list_staff(ctx: Ctx = Depends(staff)):
 
 
 @router.post("/staff", status_code=201)
-def add_staff(body: StaffIn, ctx: Ctx = Depends(staff)):
-    if body.role == "OWNER" and "OWNER" not in ctx.roles:
-        raise HTTPException(403, "Only the owner can add another owner")
+def add_staff(body: StaffIn, ctx: Ctx = Depends(owner_only)):
     # Email is unique platform-wide, so the duplicate check must see every gym.
     set_tenant(ctx.db, ctx.business_id, bypass=True)
     user = create_user(ctx.db, ctx.business_id, body.email, body.full_name, body.role,

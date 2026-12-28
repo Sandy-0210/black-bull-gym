@@ -29,7 +29,7 @@ class Ctx:
 
     @property
     def can_manage(self) -> bool:
-        """The receptionist has the owner's access; only disabling logins and adding owners stay with the owner."""
+        """The receptionist has the owner's access; only staff accounts stay with the owner."""
         return bool(self.roles & {"OWNER", "RECEPTIONIST"})
 
     def today(self) -> date:

@@ -351,11 +351,12 @@ def test_fully_refunded_payment_leaves_the_payment_lists(gym):
     assert gym.client.get("/reports/refunds.csv", headers=gym.owner).text.count("BB-R") == 2
 
 
-def test_receptionist_has_owner_access_except_disabling_logins(gym):
+def test_receptionist_has_owner_access_except_staff_accounts(gym):
     gym.post("/plans", {"name": "Desk plan", "duration_value": 1, "price": "1"}, who=gym.desk)
-    for path in ("/whatsapp/settings", "/settings", "/staff", "/reports/payments.csv", "/members/export.csv"):
+    for path in ("/whatsapp/settings", "/settings", "/reports/payments.csv", "/members/export.csv"):
         assert gym.client.get(path, headers=gym.desk).status_code == 200, path
+    assert gym.client.get("/staff", headers=gym.desk).status_code == 403
     owner_id = next(u["id"] for u in gym.get("/staff") if u["role"] == "OWNER")
     gym.post(f"/staff/{owner_id}/toggle", who=gym.desk, expect=403)
-    gym.post("/staff", {"email": "new@example.com", "full_name": "New", "role": "OWNER",
+    gym.post("/staff", {"email": "new@example.com", "full_name": "New", "role": "RECEPTIONIST",
                         "password": "a-long-test-password"}, who=gym.desk, expect=403)
