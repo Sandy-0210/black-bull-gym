@@ -20,6 +20,8 @@ from ..services.common import audit, csv_safe, normalize_phone, row_dict
 from ..services.subscriptions import amount_paid, effective_status
 
 router = APIRouter(prefix="/members", tags=["members"])
+# Permanently removed members keep an anonymous row so their payments still add up, but are never listed.
+LISTED = Member.phone.not_like("erased-%")
 
 
 def soon_days(ctx: Ctx) -> int:
@@ -78,7 +80,7 @@ def summaries(ctx: Ctx, members: list[Member]) -> list[dict]:
 def list_members(q: str = "", status: str = "", plan_id: uuid.UUID | None = None,
                  limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
                  ctx: Ctx = Depends(staff)):
-    query = select(Member).where(Member.business_id == ctx.business_id).order_by(Member.member_code.desc())
+    query = select(Member).where(Member.business_id == ctx.business_id, LISTED).order_by(Member.member_code.desc())
     if status != "DEACTIVATED":
         query = query.where(Member.is_active)  # removed members only show under their own filter
     if q.strip():
@@ -141,7 +143,7 @@ def create_member(body: MemberIn, ctx: Ctx = Depends(staff)):
 
 @router.get("/export.csv")
 def export_members(ctx: Ctx = Depends(owner)):
-    rows = summaries(ctx, ctx.db.scalars(select(Member).where(Member.business_id == ctx.business_id)
+    rows = summaries(ctx, ctx.db.scalars(select(Member).where(Member.business_id == ctx.business_id, LISTED)
                                          .order_by(Member.member_code)).all())
     out = io.StringIO()
     writer = csv.writer(out)
@@ -249,6 +251,8 @@ def set_active(member_id: uuid.UUID, action: str, ctx: Ctx = Depends(owner)):
     if action not in ("deactivate", "reactivate"):
         raise HTTPException(404, "Unknown action")
     member = get_owned(ctx, Member, member_id, "Member")
+    if member.phone.startswith("erased-"):
+        raise HTTPException(409, "This member was permanently removed")
     member.is_active = action == "reactivate"
     if member.user_id:
         user = ctx.db.get(User, member.user_id)

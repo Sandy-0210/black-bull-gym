@@ -4,6 +4,7 @@ import { useMe } from "../App";
 import { MemberForm, PaymentForm, RenewForm } from "../components/forms";
 import { LoginDialog, WhatsAppButton } from "../components/extras";
 import { Alert, Badge, Modal, Page, Table, useAction, useData } from "../components/ui";
+import { permanentWarning } from "./Members";
 import { SubscriptionActions } from "./Subscriptions";
 import { PaymentActions } from "./Payments";
 import { api } from "../lib/api";
@@ -48,6 +49,7 @@ export default function MemberProfile() {
   const [done, setDone] = useState("");
   if (!data) return <Page title="Member" error={error}>{!error && <p className="text-zinc-500">Loading…</p>}</Page>;
   const m = data.member;
+  const erased = m.phone.startsWith("erased-");
   const current = data.current;
   const due = data.subscriptions.find((s: any) => Number(s.balance) > 0);
   const receipt = data.payments.find((p: any) => p.status === "VERIFIED");
@@ -63,10 +65,10 @@ export default function MemberProfile() {
         <button className="btn-ghost" onClick={() => setDialog("edit")}>Edit member</button>
         {m.whatsapp_opt_in && data.subscriptions.some((s: any) => s.expiry_date) && <WhatsAppButton memberId={m.id} template={template} onDone={reload} />}
         {isOwner && !m.has_login && m.is_active && <button className="btn-ghost" onClick={() => setDialog("login")}>Create portal login</button>}
-        {isOwner && !m.is_active && <button className="btn-ghost" onClick={() => {
-          if (window.confirm(`Permanently erase ${m.full_name}'s personal data? Payments are kept. This cannot be undone.`)) action.run(async () => { await api.post(`/members/${m.id}/erase`); reload(); });
-        }}>Erase personal data</button>}
-        {isOwner && <button className={m.is_active ? "btn-ghost text-bull" : "btn-ghost"} onClick={() => {
+        {isOwner && !m.is_active && !erased && <button className="btn-ghost" onClick={() => {
+          if (window.confirm(permanentWarning(m.full_name))) action.run(async () => { await api.post(`/members/${m.id}/erase`); reload(); });
+        }}>Remove permanently</button>}
+        {isOwner && !erased && <button className={m.is_active ? "btn-ghost text-bull" : "btn-ghost"} onClick={() => {
           const ask = m.is_active
             ? `Remove ${m.full_name}? They will leave your member lists and reminders. Payment history is kept, and you can restore them later.`
             : `Restore ${m.full_name}?`;

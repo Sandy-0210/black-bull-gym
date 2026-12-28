@@ -317,3 +317,15 @@ def test_removed_member_leaves_the_lists_and_can_be_restored(gym):
     assert gym.get(f"/members/{member['id']}")["payments"]  # money history stays
     gym.post(f"/members/{member['id']}/reactivate", expect=204)
     assert gym.get("/members")["total"] == 1
+
+
+def test_permanently_removed_member_is_never_listed_again(gym):
+    member = gym.member()
+    sub = gym.subscribe(member, gym.plan())
+    gym.pay(sub)
+    gym.post(f"/members/{member['id']}/deactivate", expect=204)
+    gym.post(f"/members/{member['id']}/erase", expect=204)
+    assert gym.get("/members?status=DEACTIVATED")["total"] == 0
+    assert gym.get("/members")["total"] == 0
+    gym.post(f"/members/{member['id']}/reactivate", expect=409)
+    assert gym.get("/payments")  # the money record stays
