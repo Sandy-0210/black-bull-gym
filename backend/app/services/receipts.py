@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from fpdf import FPDF
+
+LOGO = Path(__file__).resolve().parent.parent / "assets" / "logo.jpg"
 
 
 def _latin(value) -> str:
@@ -13,10 +17,14 @@ def receipt_pdf(business, settings, member, sub, payment, balance) -> bytes:
     pdf.rect(0, 0, 148, 28, "F")
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 20)
-    pdf.set_xy(10, 7)
+    left = 10
+    if business.name.upper().startswith("BLACK BULL"):
+        pdf.image(str(LOGO), x=8, y=3, w=22, h=22)
+        left = 34
+    pdf.set_xy(left, 7)
     pdf.cell(0, 9, _latin(business.name))
     pdf.set_font("Helvetica", "", 8)
-    pdf.set_xy(10, 17)
+    pdf.set_xy(left, 17)
     pdf.cell(0, 5, _latin(" | ".join(x for x in (settings.address, settings.contact_phone) if x) if settings else ""))
     pdf.set_text_color(20, 20, 20)
     pdf.set_y(36)

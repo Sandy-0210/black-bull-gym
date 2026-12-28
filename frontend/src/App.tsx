@@ -72,7 +72,7 @@ export default function App() {
         <aside className="border-b border-line bg-panel lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-3">
-              <img src="/bull.svg" alt="" className="h-9 w-9" />
+              <img src="/logo.jpg" alt="Black Bull Fitness Studio" className="h-12 w-12 rounded-lg" />
               <div>
                 <div className="font-black uppercase tracking-widest">{me.business?.name ?? "Platform"}</div>
                 <div className="text-xs text-zinc-500">{me.full_name}</div>

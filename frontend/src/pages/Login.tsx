@@ -20,7 +20,7 @@ function Setup({ onSignedIn }: { onSignedIn: () => void }) {
         action.run(async () => { await api.post("/auth/setup", f); await api.signIn(f.email, f.password); onSignedIn(); });
       }}>
         <div className="text-center">
-          <img src="/bull.svg" alt="" className="mx-auto h-14 w-14" />
+          <img src="/logo.jpg" alt="Black Bull Fitness Studio" className="mx-auto h-28 w-28 rounded-2xl" />
           <h1 className="mt-3 text-xl font-black">Set up your gym</h1>
           <p className="text-sm text-zinc-400">One time only. This creates your owner account.</p>
         </div>
@@ -43,7 +43,7 @@ export default function Login({ onSignedIn, notice }: { onSignedIn: () => void; 
     <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(ellipse_at_top,#3b0a0a,transparent_60%)] p-4">
       <form className="card w-full max-w-sm space-y-4" onSubmit={handleSubmit((v) => run(async () => { await api.signIn(v.email, v.password); onSignedIn(); }))}>
         <div className="text-center">
-          <img src="/bull.svg" alt="" className="mx-auto h-14 w-14" />
+          <img src="/logo.jpg" alt="Black Bull Fitness Studio" className="mx-auto h-28 w-28 rounded-2xl" />
           <h1 className="mt-3 text-2xl font-black tracking-[.25em]">BLACK BULL</h1>
           <p className="text-sm text-zinc-400">Gym management</p>
         </div>
