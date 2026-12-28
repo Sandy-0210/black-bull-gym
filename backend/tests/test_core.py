@@ -303,3 +303,17 @@ def test_renewed_member_leaves_the_expired_list(gym):
     assert expired() == [old["id"]]  # not paid yet
     gym.pay(new)
     assert expired() == []
+
+
+def test_removed_member_leaves_the_lists_and_can_be_restored(gym):
+    member = gym.member()
+    sub = gym.subscribe(member, gym.plan())
+    gym.pay(sub)
+    gym.post(f"/members/{member['id']}/deactivate", expect=204)
+    assert gym.get("/members")["total"] == 0
+    assert gym.get("/members?status=DEACTIVATED")["total"] == 1
+    assert gym.get("/subscriptions") == []
+    assert gym.get("/dashboard")["kpis"]["total_members"] == 0
+    assert gym.get(f"/members/{member['id']}")["payments"]  # money history stays
+    gym.post(f"/members/{member['id']}/reactivate", expect=204)
+    assert gym.get("/members")["total"] == 1

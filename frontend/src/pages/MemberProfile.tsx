@@ -66,10 +66,12 @@ export default function MemberProfile() {
         {isOwner && !m.is_active && <button className="btn-ghost" onClick={() => {
           if (window.confirm(`Permanently erase ${m.full_name}'s personal data? Payments are kept. This cannot be undone.`)) action.run(async () => { await api.post(`/members/${m.id}/erase`); reload(); });
         }}>Erase personal data</button>}
-        {isOwner && <button className="btn-ghost" onClick={() => {
-          const verb = m.is_active ? "deactivate" : "reactivate";
-          if (window.confirm(`${words(verb)} ${m.full_name}? Their history is kept.`)) action.run(async () => { await api.post(`/members/${m.id}/${verb}`); reload(); });
-        }}>{m.is_active ? "Deactivate" : "Reactivate"}</button>}
+        {isOwner && <button className={m.is_active ? "btn-ghost text-bull" : "btn-ghost"} onClick={() => {
+          const ask = m.is_active
+            ? `Remove ${m.full_name}? They will leave your member lists and reminders. Payment history is kept, and you can restore them later.`
+            : `Restore ${m.full_name}?`;
+          if (window.confirm(ask)) action.run(async () => { await api.post(`/members/${m.id}/${m.is_active ? "deactivate" : "reactivate"}`); reload(); });
+        }}>{m.is_active ? "Remove member" : "Restore member"}</button>}
       </>
     }>
       {done && <Alert tone="info">{done}</Alert>}

@@ -68,7 +68,8 @@ def list_subscriptions(status: str = "", limit: int = Query(200, ge=1, le=1000),
     soon = ctx.db.scalar(select(BusinessSettings.expiring_soon_days).where(
         BusinessSettings.business_id == ctx.business_id)) or 7
     query = (select(Subscription, Member).join(Member, Member.id == Subscription.member_id)
-             .where(Subscription.business_id == ctx.business_id).order_by(Subscription.created_at.desc()))
+             .where(Subscription.business_id == ctx.business_id, Member.is_active)
+             .order_by(Subscription.created_at.desc()))
     today = ctx.today()
     conditions = {
         "PENDING_PAYMENT": [Subscription.status == "PENDING_PAYMENT"],

@@ -79,6 +79,8 @@ def list_members(q: str = "", status: str = "", plan_id: uuid.UUID | None = None
                  limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
                  ctx: Ctx = Depends(staff)):
     query = select(Member).where(Member.business_id == ctx.business_id).order_by(Member.member_code.desc())
+    if status != "DEACTIVATED":
+        query = query.where(Member.is_active)  # removed members only show under their own filter
     if q.strip():
         term = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         like = f"%{term}%"
@@ -101,7 +103,8 @@ def _apply(ctx: Ctx, member: Member, body: MemberIn) -> None:
         Member.business_id == ctx.business_id, Member.phone == member.phone,
         Member.id != (member.id or uuid.uuid4())))
     if clash:
-        raise HTTPException(409, f"This phone number is already registered to {clash.member_code}")
+        hint = "" if clash.is_active else " (removed). Restore them from Members > Removed"
+        raise HTTPException(409, f"This phone number is already registered to {clash.member_code}{hint}")
     for field in ("full_name", "email", "date_of_birth", "gender", "address", "emergency_contact", "admin_notes",
                   "marketing_opt_in"):
         setattr(member, field, getattr(body, field))
@@ -242,11 +245,19 @@ def erase(member_id: uuid.UUID, ctx: Ctx = Depends(owner)):
 
 @router.post("/{member_id}/{action}", status_code=204)
 def set_active(member_id: uuid.UUID, action: str, ctx: Ctx = Depends(owner)):
-    """Members are deactivated rather than deleted so financial history is retained."""
+    """Removing a member hides them but keeps their financial history, and can be undone."""
     if action not in ("deactivate", "reactivate"):
         raise HTTPException(404, "Unknown action")
     member = get_owned(ctx, Member, member_id, "Member")
     member.is_active = action == "reactivate"
+    if member.user_id:
+        user = ctx.db.get(User, member.user_id)
+        user.is_active = member.is_active
+        user.token_version += 1
+    if not member.is_active:
+        for message in ctx.db.scalars(select(WhatsAppMessage).where(
+                WhatsAppMessage.member_id == member.id, WhatsAppMessage.status == "QUEUED")):
+            message.status = "SKIPPED"
     audit(ctx.db, ctx.business_id, ctx.user.id, action.upper(), "member", member.id)
     ctx.db.commit()
 

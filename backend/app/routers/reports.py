@@ -65,8 +65,7 @@ def build(ctx: Ctx, name: str, start: date, end: date, plan_id: uuid.UUID | None
         return (["period", "payments", "collected", "refunded", "net"], revenue(lambda d: d.strftime(fmt)))
     if name in ("active", "expired", "expiring", "registrations"):
         members = summaries(ctx, db.scalars(select(Member).where(Member.business_id == bid)).all())
-        if plan_id:
-            members = [m for m in members if m["plan_id"] == plan_id]
+        members = [m for m in members if m["is_active"] and (not plan_id or m["plan_id"] == plan_id)]
         if name == "active":
             picked = [m for m in members if m["status"] in ("ACTIVE", "EXPIRING_SOON")]
         elif name == "expired":

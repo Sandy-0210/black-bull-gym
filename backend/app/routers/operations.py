@@ -36,8 +36,9 @@ def dashboard(ctx: Ctx = Depends(staff)):
     covered = [m for m in live if m["status"] in ("ACTIVE", "EXPIRING_SOON")]
 
     subs = db.scalars(select(Subscription).where(Subscription.business_id == bid)).all()
+    live_ids = {m["id"] for m in live}
     pending_total = sum((max(s.final_amount - amount_paid(db, s), Decimal(0))
-                         for s in subs if s.status == "PENDING_PAYMENT"), Decimal(0))
+                         for s in subs if s.status == "PENDING_PAYMENT" and s.member_id in live_ids), Decimal(0))
     payments = db.scalars(select(Payment).where(
         Payment.business_id == bid, Payment.status == "VERIFIED", Payment.payment_date >= first_month)).all()
     refunds = db.scalars(select(PaymentAdjustment).where(
@@ -97,11 +98,11 @@ def dashboard(ctx: Ctx = Depends(staff)):
             select(WhatsAppMessage).where(WhatsAppMessage.business_id == bid, WhatsAppMessage.status == "FAILED")
             .order_by(WhatsAppMessage.created_at.desc()).limit(6))],
         "kpis": {
-            "total_members": len(members), "active_members": len(covered),
+            "total_members": len(live), "active_members": len(covered),
             "expiring_7_days": sum(1 for m in covered if m["expiry_date"] and days_left(m) <= 7),
             "expiring_today": sum(1 for m in covered if m["expiry_date"] == today),
             "expired": len(lapsed),
-            "new_this_month": sum(m["registration_date"] >= month_start for m in members),
+            "new_this_month": sum(m["registration_date"] >= month_start for m in live),
             "monthly_revenue": monthly[-1]["revenue"] if ctx.is_owner else None,
             "pending_payments": float(pending_total),
             "whatsapp_sent": sum(wa.get(s, 0) for s in SENT), "whatsapp_failed": wa.get("FAILED", 0),

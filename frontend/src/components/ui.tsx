@@ -50,7 +50,7 @@ const TONES: Record<string, string> = {
 
 export const Badge = ({ value }: { value: string }) => (
   <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${TONES[value] ?? "bg-zinc-500/15 text-zinc-300"}`}>
-    {value === "NONE" ? "No plan" : value === "MANUAL" ? "Opened in WhatsApp" : value === "TO_SEND" ? "To send" : words(value)}
+    {value === "NONE" ? "No plan" : value === "DEACTIVATED" ? "Removed" : value === "MANUAL" ? "Opened in WhatsApp" : value === "TO_SEND" ? "To send" : words(value)}
   </span>
 );
 
