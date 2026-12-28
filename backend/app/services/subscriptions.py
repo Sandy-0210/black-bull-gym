@@ -45,6 +45,12 @@ def amount_paid(db: Session, sub: Subscription) -> Decimal:
     return Decimal(paid) - Decimal(refunded)
 
 
+# Fully refunded payments are left out of payment lists (the record stays for reports).
+NOT_FULLY_REFUNDED = Payment.amount > (
+    select(func.coalesce(func.sum(PaymentAdjustment.amount), 0))
+    .where(PaymentAdjustment.payment_id == Payment.id).correlate(Payment).scalar_subquery())
+
+
 def history(db: Session, sub: Subscription, action: str, user_id, **detail) -> None:
     clean = {k: (v if isinstance(v, (int, str, bool, type(None))) else str(v)) for k, v in detail.items()}
     db.add(SubscriptionHistory(business_id=sub.business_id, subscription_id=sub.id, action=action,

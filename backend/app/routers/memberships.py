@@ -318,7 +318,8 @@ def _verify(ctx: Ctx, payment: Payment, sub: Subscription) -> None:
 @router.get("/payments")
 def list_payments(status: str = "", limit: int = Query(200, ge=1, le=1000), ctx: Ctx = Depends(staff)):
     query = (select(Payment, Member).join(Member, Member.id == Payment.member_id)
-             .where(Payment.business_id == ctx.business_id).order_by(Payment.created_at.desc()))
+             .where(Payment.business_id == ctx.business_id, rules.NOT_FULLY_REFUNDED)
+             .order_by(Payment.created_at.desc()))
     if status:
         query = query.where(Payment.status == status)
     return [{**_payment_view(p), "member_name": m.full_name, "member_code": m.member_code}

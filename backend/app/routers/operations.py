@@ -17,7 +17,7 @@ from ..models import (
 from ..schemas import GymSettingsIn, StaffIn
 from ..services.common import audit, row_dict
 from ..services.onboarding import create_user
-from ..services.subscriptions import amount_paid
+from ..services.subscriptions import NOT_FULLY_REFUNDED, amount_paid
 from .members import summaries
 
 router = APIRouter()
@@ -77,7 +77,7 @@ def dashboard(ctx: Ctx = Depends(staff)):
     upcoming = sorted((m for m in live if m["status"] == "EXPIRING_SOON"), key=lambda m: m["expiry_date"])
     lapsed = sorted((m for m in live if m["status"] == "EXPIRED"), key=lambda m: m["expiry_date"], reverse=True)
     recent_payments = db.execute(select(Payment, Member).join(Member, Member.id == Payment.member_id)
-                                 .where(Payment.business_id == bid)
+                                 .where(Payment.business_id == bid, NOT_FULLY_REFUNDED)
                                  .order_by(Payment.created_at.desc()).limit(6)).all()
     activated_subs = [s for s in subs if s.status in ("ACTIVE", "FROZEN") or s.activated_at]
     retention = []

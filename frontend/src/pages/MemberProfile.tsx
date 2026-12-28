@@ -111,7 +111,7 @@ export default function MemberProfile() {
       {tab === "Payments" && (
         <Table head={["Date", "Receipt", "Amount", "Method", "Reference", "Status", ""]} rows={data.payments.map((p: any) => [
           day(p.payment_date), p.receipt_number ?? "—", money(p.amount), words(p.method), p.transaction_reference ?? "—",
-          <Badge value={p.status} />, <PaymentActions payment={p} onDone={reload} />,
+          <Badge value={p.status} />, <PaymentActions payment={p} onDone={reload} onRefunded={setDone} />,
         ])} />
       )}
       {tab === "Communication" && (

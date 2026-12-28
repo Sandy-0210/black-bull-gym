@@ -342,3 +342,15 @@ def test_removing_a_plan_keeps_the_memberships_sold_on_it(gym):
     assert profile["current"]["plan_name"] == plan["name"]
     assert profile["current"]["plan_id"] is None
     assert gym.get("/payments")
+
+
+def test_fully_refunded_payment_leaves_the_payment_lists(gym):
+    member = gym.member()
+    payment = gym.pay(gym.subscribe(member, gym.plan()))
+    listed = lambda: [p["id"] for p in gym.get("/payments")]
+    gym.post(f"/payments/{payment['id']}/refunds/new", {"amount": "200", "reason": "part"})
+    assert listed() == [payment["id"]]  # part refund stays
+    gym.post(f"/payments/{payment['id']}/refunds/new", {"amount": str(float(payment["amount"]) - 200), "reason": "rest"})
+    assert listed() == []
+    assert gym.get(f"/members/{member['id']}")["payments"] == []
+    assert gym.client.get("/reports/refunds.csv", headers=gym.owner).text.count("BB-R") == 2

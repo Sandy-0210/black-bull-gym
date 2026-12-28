@@ -17,7 +17,7 @@ from ..schemas import LoginCreateIn, MemberIn
 from ..db import set_tenant
 from ..services.onboarding import create_user
 from ..services.common import audit, csv_safe, normalize_phone, row_dict
-from ..services.subscriptions import amount_paid, effective_status
+from ..services.subscriptions import NOT_FULLY_REFUNDED, amount_paid, effective_status
 
 router = APIRouter(prefix="/members", tags=["members"])
 # Permanently removed members keep an anonymous row so their payments still add up, but are never listed.
@@ -176,7 +176,7 @@ def profile(member_id: uuid.UUID, ctx: Ctx = Depends(staff)):
         outstanding += balance
         sub_views.append({**row_dict(sub), "effective_status": effective_status(sub, today, soon),
                           "paid": paid, "balance": balance})
-    payments = db.scalars(select(Payment).where(Payment.member_id == member.id)
+    payments = db.scalars(select(Payment).where(Payment.member_id == member.id, NOT_FULLY_REFUNDED)
                           .order_by(Payment.created_at.desc())).all()
     messages = db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.member_id == member.id)
                           .order_by(WhatsAppMessage.created_at.desc()).limit(50)).all()

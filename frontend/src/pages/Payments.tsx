@@ -6,7 +6,7 @@ import { Alert, Badge, Field, Modal, Page, Table, useAction, useData } from "../
 import { api } from "../lib/api";
 import { day, money, words } from "../lib/format";
 
-export function PaymentActions({ payment, onDone }: { payment: any; onDone: () => void }) {
+export function PaymentActions({ payment, onDone, onRefunded }: { payment: any; onDone: () => void; onRefunded: (message: string) => void }) {
   const isOwner = useMe().roles.includes("OWNER");
   const action = useAction();
   const [refund, setRefund] = useState(false);
@@ -36,7 +36,7 @@ export function PaymentActions({ payment, onDone }: { payment: any; onDone: () =
         <Modal title="Record a refund" onClose={() => setRefund(false)}>
           <form className="space-y-3" onSubmit={(e) => {
             e.preventDefault();
-            action.run(async () => { await api.post(`/payments/${payment.id}/refunds/new`, { amount, reason }); setRefund(false); onDone(); });
+            action.run(async () => { await api.post(`/payments/${payment.id}/refunds/new`, { amount, reason }); setRefund(false); onRefunded(`Successfully refunded ${money(amount)}.`); onDone(); });
           }}>
             <p className="text-sm text-zinc-300">This records money you have returned. It does not send money or cancel the membership.</p>
             <Field label="Amount"><input type="number" min="0.01" max={Number(payment.amount)} step="0.01" required className="input" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
@@ -52,9 +52,11 @@ export function PaymentActions({ payment, onDone }: { payment: any; onDone: () =
 
 export default function Payments() {
   const [status, setStatus] = useState("");
+  const [notice, setNotice] = useState("");
   const { data, error, reload } = useData<any[]>(`/payments?limit=1000${status ? `&status=${status}` : ""}`);
   return (
     <Page title="Payments" error={error}>
+      {notice && <Alert tone="info">{notice}</Alert>}
       <div className="flex gap-2">
         {["", "PENDING", "VERIFIED", "REJECTED"].map((s) => <button key={s} className={status === s ? "btn" : "btn-ghost"} onClick={() => setStatus(s)}>{s ? words(s) : "All"}</button>)}
       </div>
@@ -62,7 +64,7 @@ export default function Payments() {
         rows={(data ?? []).map((p) => [
           day(p.payment_date), <Link to={`/members/${p.member_id}`} className="hover:text-bull">{p.member_name}</Link>,
           p.receipt_number ?? "—", money(p.amount), words(p.method), p.transaction_reference ?? "—", <Badge value={p.status} />,
-          <PaymentActions payment={p} onDone={reload} />,
+          <PaymentActions payment={p} onDone={reload} onRefunded={setNotice} />,
         ])} />
     </Page>
   );

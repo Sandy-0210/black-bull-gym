@@ -9,7 +9,7 @@ from ..deps import Ctx, get_owned, require
 from ..models import Member, Payment, Subscription, utcnow
 from ..schemas import ConsentIn
 from ..services.common import audit
-from ..services.subscriptions import amount_paid, effective_status
+from ..services.subscriptions import NOT_FULLY_REFUNDED, amount_paid, effective_status
 from .memberships import receipt
 
 router = APIRouter()
@@ -42,7 +42,7 @@ def overview(ctx: Ctx = Depends(member_only)):
             "balance": 0 if s.status == "CANCELLED" else max(s.final_amount - amount_paid(db, s), Decimal(0)),
         } for s in subs],
         "payments": [{k: getattr(p, k) for k in ("id", "payment_date", "amount", "method", "status", "receipt_number")}
-                     for p in db.scalars(select(Payment).where(Payment.member_id == member.id)
+                     for p in db.scalars(select(Payment).where(Payment.member_id == member.id, NOT_FULLY_REFUNDED)
                                          .order_by(Payment.created_at.desc()))],
     }
 
