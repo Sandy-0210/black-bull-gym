@@ -329,3 +329,16 @@ def test_permanently_removed_member_is_never_listed_again(gym):
     assert gym.get("/members")["total"] == 0
     gym.post(f"/members/{member['id']}/reactivate", expect=409)
     assert gym.get("/payments")  # the money record stays
+
+
+def test_removing_a_plan_keeps_the_memberships_sold_on_it(gym):
+    member = gym.member()
+    plan = gym.plan()
+    sub = gym.subscribe(member, plan)
+    gym.pay(sub)
+    gym.post(f"/plans/{plan['id']}/remove", expect=204)
+    assert plan["id"] not in [p["id"] for p in gym.get("/plans")]
+    profile = gym.get(f"/members/{member['id']}")
+    assert profile["current"]["plan_name"] == plan["name"]
+    assert profile["current"]["plan_id"] is None
+    assert gym.get("/payments")

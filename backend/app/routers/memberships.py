@@ -52,6 +52,19 @@ def update_plan(plan_id: uuid.UUID, body: PlanIn, ctx: Ctx = Depends(owner)):
     return row_dict(plan)
 
 
+@router.post("/plans/{plan_id}/remove", status_code=204)
+def remove_plan(plan_id: uuid.UUID, ctx: Ctx = Depends(owner)):
+    """Delete a plan. Memberships already sold keep their own copy of its name, duration and price."""
+    plan = get_owned(ctx, MembershipPlan, plan_id, "Plan")
+    for sold in ctx.db.scalars(select(Subscription).where(
+            Subscription.business_id == ctx.business_id, Subscription.plan_id == plan.id)):
+        sold.plan_id = None
+    ctx.db.flush()  # unlink before the row goes
+    audit(ctx.db, ctx.business_id, ctx.user.id, "DELETE", "plan", plan.id, name=plan.name)
+    ctx.db.delete(plan)
+    ctx.db.commit()
+
+
 # ---- subscriptions --------------------------------------------------------
 
 def _sub_view(ctx: Ctx, sub: Subscription, member: Member | None = None, soon: int = 7) -> dict:
