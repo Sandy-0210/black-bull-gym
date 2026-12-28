@@ -159,18 +159,18 @@ function Templates() {
 }
 
 export default function Reminders() {
-  const isOwner = useMe().roles.includes("OWNER");
+  const canManage = useMe().roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const [tab, setTab] = useState("History");
   const [note, setNote] = useState("");
   const action = useAction();
   return (
-    <Page title="WhatsApp Reminders" error={action.error} actions={isOwner &&
+    <Page title="WhatsApp Reminders" error={action.error} actions={canManage &&
       <button className="btn" disabled={action.busy} onClick={() => action.run(async () => {
         const r = await api.post("/whatsapp/run-now");
         setNote(`${r.queued} new reminder(s) queued.`);
       })}>Check today's reminders</button>}>
       {note && <Alert tone="info">{note}</Alert>}
-      {isOwner && <div className="flex flex-wrap gap-2">{["History", "Schedule", "Templates", "Custom message", "Connection"].map((t) => <button key={t} className={tab === t ? "btn" : "btn-ghost"} onClick={() => setTab(t)}>{t}</button>)}</div>}
+      {canManage && <div className="flex flex-wrap gap-2">{["History", "Schedule", "Templates", "Custom message", "Connection"].map((t) => <button key={t} className={tab === t ? "btn" : "btn-ghost"} onClick={() => setTab(t)}>{t}</button>)}</div>}
       {tab === "History" && <History />}
       {tab === "Schedule" && <Schedule />}
       {tab === "Templates" && <Templates />}

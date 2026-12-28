@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 
 from ..db import set_tenant
-from ..deps import Ctx, get_owned, owner, staff
+from ..deps import Ctx, get_owned, staff, owner_only
 from ..models import (
     Business, BusinessSettings, Member, Notification, Payment, PaymentAdjustment,
     Subscription, User, UserRole, WhatsAppMessage, utcnow,
@@ -103,11 +103,11 @@ def dashboard(ctx: Ctx = Depends(staff)):
             "expiring_today": sum(1 for m in covered if m["expiry_date"] == today),
             "expired": len(lapsed),
             "new_this_month": sum(m["registration_date"] >= month_start for m in live),
-            "monthly_revenue": monthly[-1]["revenue"] if ctx.is_owner else None,
+            "monthly_revenue": monthly[-1]["revenue"] if ctx.can_manage else None,
             "pending_payments": float(pending_total),
             "whatsapp_sent": sum(wa.get(s, 0) for s in SENT), "whatsapp_failed": wa.get("FAILED", 0),
         },
-        "monthly": monthly if ctx.is_owner else [{**m, "revenue": None} for m in monthly],
+        "monthly": monthly if ctx.can_manage else [{**m, "revenue": None} for m in monthly],
         "plan_distribution": [{"name": n, "value": v} for n, v in sorted(plans.items())],
         "upcoming_renewals": [brief(m) for m in upcoming[:8]],
         "follow_up": [brief(m) for m in lapsed[:8]],
@@ -148,12 +148,12 @@ def _gym(ctx: Ctx):
 
 
 @router.get("/settings")
-def read_gym(ctx: Ctx = Depends(owner)):
+def read_gym(ctx: Ctx = Depends(staff)):
     return _gym_view(ctx, *_gym(ctx))
 
 
 @router.put("/settings")
-def save_gym(body: GymSettingsIn, ctx: Ctx = Depends(owner)):
+def save_gym(body: GymSettingsIn, ctx: Ctx = Depends(staff)):
     try:
         ZoneInfo(body.timezone)
     except (ZoneInfoNotFoundError, ValueError):
@@ -168,7 +168,7 @@ def save_gym(body: GymSettingsIn, ctx: Ctx = Depends(owner)):
 
 
 @router.get("/staff")
-def list_staff(ctx: Ctx = Depends(owner)):
+def list_staff(ctx: Ctx = Depends(staff)):
     rows = ctx.db.execute(select(User, UserRole.role).join(UserRole, UserRole.user_id == User.id)
                           .where(User.business_id == ctx.business_id, UserRole.role != "MEMBER").order_by(User.full_name))
     return [{"id": u.id, "email": u.email, "full_name": u.full_name, "role": r, "is_active": u.is_active}
@@ -176,7 +176,9 @@ def list_staff(ctx: Ctx = Depends(owner)):
 
 
 @router.post("/staff", status_code=201)
-def add_staff(body: StaffIn, ctx: Ctx = Depends(owner)):
+def add_staff(body: StaffIn, ctx: Ctx = Depends(staff)):
+    if body.role == "OWNER" and "OWNER" not in ctx.roles:
+        raise HTTPException(403, "Only the owner can add another owner")
     # Email is unique platform-wide, so the duplicate check must see every gym.
     set_tenant(ctx.db, ctx.business_id, bypass=True)
     user = create_user(ctx.db, ctx.business_id, body.email, body.full_name, body.role,
@@ -187,7 +189,7 @@ def add_staff(body: StaffIn, ctx: Ctx = Depends(owner)):
 
 
 @router.post("/staff/{user_id}/toggle", status_code=204)
-def toggle_staff(user_id: uuid.UUID, ctx: Ctx = Depends(owner)):
+def toggle_staff(user_id: uuid.UUID, ctx: Ctx = Depends(owner_only)):
     user = get_owned(ctx, User, user_id, "User")
     if user.id == ctx.user.id:
         raise HTTPException(409, "You cannot disable your own account")

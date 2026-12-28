@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFi
 from sqlalchemy import func, or_, select
 
 from ..config import get_settings
-from ..deps import Ctx, get_owned, owner, staff
+from ..deps import Ctx, get_owned, staff
 from ..models import (
     Business, BusinessSettings, Member, Payment, Subscription, SubscriptionHistory, User,
     WhatsAppMessage, utcnow,
@@ -33,7 +33,7 @@ def member_view(ctx: Ctx, member: Member) -> dict:
     data = row_dict(member, exclude=("medical_notes", "medical_consent_at", "photo_path"))
     data["has_photo"] = bool(member.photo_path)
     data["has_login"] = data.pop("user_id") is not None
-    if ctx.is_owner:
+    if ctx.can_manage:
         data["medical_notes"] = member.medical_notes
         data["medical_consent"] = member.medical_consent_at is not None
     return data
@@ -110,7 +110,7 @@ def _apply(ctx: Ctx, member: Member, body: MemberIn) -> None:
     for field in ("full_name", "email", "date_of_birth", "gender", "address", "emergency_contact", "admin_notes",
                   "marketing_opt_in"):
         setattr(member, field, getattr(body, field))
-    if ctx.is_owner and body.medical_notes is not None:
+    if ctx.can_manage and body.medical_notes is not None:
         if body.medical_notes and not body.medical_consent:
             raise HTTPException(422, "Record the member's consent before saving medical notes")
         member.medical_notes = body.medical_notes
@@ -142,7 +142,7 @@ def create_member(body: MemberIn, ctx: Ctx = Depends(staff)):
 
 
 @router.get("/export.csv")
-def export_members(ctx: Ctx = Depends(owner)):
+def export_members(ctx: Ctx = Depends(staff)):
     rows = summaries(ctx, ctx.db.scalars(select(Member).where(Member.business_id == ctx.business_id, LISTED)
                                          .order_by(Member.member_code)).all())
     out = io.StringIO()
@@ -206,7 +206,7 @@ def update_member(member_id: uuid.UUID, body: MemberIn, ctx: Ctx = Depends(staff
 
 
 @router.post("/{member_id}/login", status_code=201)
-def create_login(member_id: uuid.UUID, body: LoginCreateIn, ctx: Ctx = Depends(owner)):
+def create_login(member_id: uuid.UUID, body: LoginCreateIn, ctx: Ctx = Depends(staff)):
     member = get_owned(ctx, Member, member_id, "Member", lock=True)
     if member.user_id:
         raise HTTPException(409, "This member already has a login")
@@ -219,7 +219,7 @@ def create_login(member_id: uuid.UUID, body: LoginCreateIn, ctx: Ctx = Depends(o
 
 
 @router.post("/{member_id}/erase", status_code=204)
-def erase(member_id: uuid.UUID, ctx: Ctx = Depends(owner)):
+def erase(member_id: uuid.UUID, ctx: Ctx = Depends(staff)):
     """Retention: remove personal data but keep the financial records. Cannot be undone."""
     member = get_owned(ctx, Member, member_id, "Member", lock=True)
     if member.is_active:
@@ -246,7 +246,7 @@ def erase(member_id: uuid.UUID, ctx: Ctx = Depends(owner)):
 
 
 @router.post("/{member_id}/{action}", status_code=204)
-def set_active(member_id: uuid.UUID, action: str, ctx: Ctx = Depends(owner)):
+def set_active(member_id: uuid.UUID, action: str, ctx: Ctx = Depends(staff)):
     """Removing a member hides them but keeps their financial history, and can be undone."""
     if action not in ("deactivate", "reactivate"):
         raise HTTPException(404, "Unknown action")

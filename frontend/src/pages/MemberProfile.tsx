@@ -39,7 +39,7 @@ const Info = ({ label, value }: { label: string; value: React.ReactNode }) => (
 
 export default function MemberProfile() {
   const { id } = useParams();
-  const isOwner = useMe().roles.includes("OWNER");
+  const canManage = useMe().roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const { data, error, reload } = useData(`/members/${id}`);
   const templates = useData<any[]>("/whatsapp/templates");
   const [tab, setTab] = useState("Membership");
@@ -64,11 +64,11 @@ export default function MemberProfile() {
         {receipt && <button className="btn-ghost" onClick={() => action.run(() => api.download(`/payments/${receipt.id}/receipt.pdf`, `${receipt.receipt_number}.pdf`))}>Latest receipt</button>}
         <button className="btn-ghost" onClick={() => setDialog("edit")}>Edit member</button>
         {m.whatsapp_opt_in && data.subscriptions.some((s: any) => s.expiry_date) && <WhatsAppButton memberId={m.id} template={template} onDone={reload} />}
-        {isOwner && !m.has_login && m.is_active && <button className="btn-ghost" onClick={() => setDialog("login")}>Create portal login</button>}
-        {isOwner && !m.is_active && !erased && <button className="btn-ghost" onClick={() => {
+        {canManage && !m.has_login && m.is_active && <button className="btn-ghost" onClick={() => setDialog("login")}>Create portal login</button>}
+        {canManage && !m.is_active && !erased && <button className="btn-ghost" onClick={() => {
           if (window.confirm(permanentWarning(m.full_name))) action.run(async () => { await api.post(`/members/${m.id}/erase`); reload(); });
         }}>Remove permanently</button>}
-        {isOwner && !erased && <button className={m.is_active ? "btn-ghost text-bull" : "btn-ghost"} onClick={() => {
+        {canManage && !erased && <button className={m.is_active ? "btn-ghost text-bull" : "btn-ghost"} onClick={() => {
           const ask = m.is_active
             ? `Remove ${m.full_name}? They will leave your member lists and reminders. Payment history is kept, and you can restore them later.`
             : `Restore ${m.full_name}?`;
@@ -88,7 +88,7 @@ export default function MemberProfile() {
           <Info label="Expiry date" value={day(m.expiry_date)} /><Info label="Remaining days" value={data.remaining_days} />
           <Info label="Total paid" value={money(data.total_paid)} /><Info label="Outstanding" value={money(data.outstanding)} />
           {m.admin_notes && <Info label="Admin notes" value={m.admin_notes} />}
-          {isOwner && m.medical_notes && <Info label="Medical notes" value={m.medical_notes} />}
+          {canManage && m.medical_notes && <Info label="Medical notes" value={m.medical_notes} />}
         </dl>
       </section>
       <div className="flex gap-2 overflow-x-auto">

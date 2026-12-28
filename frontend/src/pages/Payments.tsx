@@ -7,7 +7,7 @@ import { api } from "../lib/api";
 import { day, money, words } from "../lib/format";
 
 export function PaymentActions({ payment, onDone, onRefunded }: { payment: any; onDone: () => void; onRefunded: (message: string) => void }) {
-  const isOwner = useMe().roles.includes("OWNER");
+  const canManage = useMe().roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const action = useAction();
   const [refund, setRefund] = useState(false);
   const [amount, setAmount] = useState("");
@@ -29,7 +29,7 @@ export function PaymentActions({ payment, onDone, onRefunded }: { payment: any; 
         <>
           <button className="btn-ghost" onClick={() => action.run(() => api.download(`/payments/${payment.id}/receipt.pdf`, `${payment.receipt_number}.pdf`))}>Receipt</button>
           <BillButton paymentId={payment.id} />
-          {isOwner && <button className="btn-ghost" onClick={() => setRefund(true)}>Refund</button>}
+          {canManage && <button className="btn-ghost" onClick={() => setRefund(true)}>Refund</button>}
         </>
       )}
       {refund && (

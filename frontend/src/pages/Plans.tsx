@@ -52,12 +52,12 @@ function PlanForm({ plan, onClose, onSaved }: { plan: any; onClose: () => void; 
 }
 
 export default function Plans() {
-  const isOwner = useMe().roles.includes("OWNER");
+  const canManage = useMe().roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const { data, error, reload } = useData<any[]>("/plans");
   const [editing, setEditing] = useState<any>(null);
   const removing = useAction();
   return (
-    <Page title="Membership Plans" error={error || removing.error} actions={isOwner && <button className="btn" onClick={() => setEditing({})}><Plus size={16} /> New plan</button>}>
+    <Page title="Membership Plans" error={error || removing.error} actions={canManage && <button className="btn" onClick={() => setEditing({})}><Plus size={16} /> New plan</button>}>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {data?.map((p) => (
           <div key={p.id} className={`card flex flex-col gap-2 ${p.is_active ? "" : "opacity-50"}`}>
@@ -68,7 +68,7 @@ export default function Plans() {
             {Number(p.joining_fee) > 0 && <div className="text-xs text-zinc-500">Joining fee {money(p.joining_fee)}</div>}
             {Number(p.discount) > 0 && <div className="text-xs text-zinc-500">Discount {money(p.discount)}</div>}
             {Number(p.tax_percent) > 0 && <div className="text-xs text-zinc-500">Tax {Number(p.tax_percent)}%</div>}
-            {isOwner && (
+            {canManage && (
               <div className="grid grid-cols-2 gap-2">
                 <button className="btn-ghost" onClick={() => setEditing(p)}>Edit</button>
                 <button className="btn-ghost text-bull" disabled={removing.busy} onClick={() => {

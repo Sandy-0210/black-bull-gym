@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..config import get_settings
 from ..db import get_db, set_tenant
-from ..deps import Ctx, get_owned, owner, staff
+from ..deps import Ctx, get_owned, staff
 from ..models import (
     BusinessSettings, Member, Notification, Payment, ReminderSchedule, Subscription, WhatsAppMessage, WhatsAppSettings,
     WhatsAppTemplate, WhatsAppWebhookEvent, utcnow,
@@ -51,14 +51,14 @@ def _settings_view(ctx: Ctx, row: WhatsAppSettings) -> dict:
 
 
 @router.get("/settings")
-def read_settings(ctx: Ctx = Depends(owner)):
+def read_settings(ctx: Ctx = Depends(staff)):
     view = _settings_view(ctx, _config(ctx))
     ctx.db.commit()
     return view
 
 
 @router.put("/settings")
-def save_settings(body: WhatsAppSettingsIn, ctx: Ctx = Depends(owner)):
+def save_settings(body: WhatsAppSettingsIn, ctx: Ctx = Depends(staff)):
     row = _config(ctx)
     for key in ("phone_number_id", "waba_id", "api_version", "verify_token", "is_enabled"):
         setattr(row, key, getattr(body, key))
@@ -78,7 +78,7 @@ def templates(ctx: Ctx = Depends(staff)):
 
 
 @router.put("/templates/{template_id}")
-def save_template(template_id: uuid.UUID, body: TemplateIn, ctx: Ctx = Depends(owner)):
+def save_template(template_id: uuid.UUID, body: TemplateIn, ctx: Ctx = Depends(staff)):
     template = get_owned(ctx, WhatsAppTemplate, template_id, "Template")
     for key, value in body.model_dump().items():
         setattr(template, key, value)
@@ -88,13 +88,13 @@ def save_template(template_id: uuid.UUID, body: TemplateIn, ctx: Ctx = Depends(o
 
 
 @router.get("/schedules")
-def schedules(ctx: Ctx = Depends(owner)):
+def schedules(ctx: Ctx = Depends(staff)):
     return [row_dict(s) for s in ctx.db.scalars(select(ReminderSchedule).where(
         ReminderSchedule.business_id == ctx.business_id).order_by(ReminderSchedule.days_before.desc()))]
 
 
 @router.put("/schedules")
-def save_schedules(body: list[ScheduleIn], ctx: Ctx = Depends(owner)):
+def save_schedules(body: list[ScheduleIn], ctx: Ctx = Depends(staff)):
     if len(body) > 15 or len({s.days_before for s in body}) != len(body):
         raise HTTPException(422, "Use up to 15 schedules with different day offsets")
     for item in body:
@@ -259,7 +259,7 @@ def bill_message(payment_id: uuid.UUID, request: Request, preview: bool = False,
 
 
 @router.post("/custom", status_code=201)
-def custom_message(body: CustomMessageIn, ctx: Ctx = Depends(owner)):
+def custom_message(body: CustomMessageIn, ctx: Ctx = Depends(staff)):
     """A one-off message for staff to send by hand, to every member who agreed to receive it."""
     send_limit.check(str(ctx.business_id))
     query = select(Member).where(Member.business_id == ctx.business_id, Member.is_active, Member.whatsapp_opt_in)
@@ -287,7 +287,7 @@ def custom_message(body: CustomMessageIn, ctx: Ctx = Depends(owner)):
 
 
 @router.post("/broadcast", status_code=202)
-def broadcast(body: BroadcastIn, ctx: Ctx = Depends(owner)):
+def broadcast(body: BroadcastIn, ctx: Ctx = Depends(staff)):
     """Promotion to members who separately agreed to offers."""
     send_limit.check(str(ctx.business_id))
     template = _template(ctx, "PROMOTION")
@@ -309,7 +309,7 @@ def broadcast(body: BroadcastIn, ctx: Ctx = Depends(owner)):
 
 
 @router.post("/test", status_code=202)
-def test_send(body: TestSendIn, ctx: Ctx = Depends(owner)):
+def test_send(body: TestSendIn, ctx: Ctx = Depends(staff)):
     send_limit.check(str(ctx.business_id))
     _require_connected(ctx)
     to = normalize_phone(body.phone, ctx.business.country_code)
@@ -335,7 +335,7 @@ def resend(message_id: uuid.UUID, ctx: Ctx = Depends(staff)):
 
 
 @router.post("/run-now")
-def run_now(ctx: Ctx = Depends(owner)):
+def run_now(ctx: Ctx = Depends(staff)):
     """Queue today's reminders now (the worker sends them). Already-queued ones are not repeated."""
     send_limit.check(str(ctx.business_id))
     business = ctx.business

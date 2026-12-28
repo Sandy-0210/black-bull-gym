@@ -41,16 +41,16 @@ function ChangePlan({ sub, onClose, onDone }: { sub: any; onClose: () => void; o
 const LABELS: Record<string, string> = { "change-plan": "Change plan", approve: "Activate unpaid", freeze: "Freeze", resume: "Resume", cancel: "Cancel", extend: "Extend", "adjust-dates": "Change dates" };
 
 export function SubscriptionActions({ sub, onDone }: { sub: any; onDone: () => void }) {
-  const isOwner = useMe().roles.includes("OWNER");
+  const canManage = useMe().roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const [dialog, setDialog] = useState("");
   const [form, setForm] = useState({ reason: "", days: "7", start_date: "", expiry_date: "" });
   const action = useAction();
   const pending = sub.status === "PENDING_PAYMENT";
   const options = [
-    ...(pending && isOwner ? ["approve"] : []),
-    ...(sub.status === "ACTIVE" && isOwner ? ["change-plan", "freeze", "extend", "adjust-dates"] : []),
-    ...(sub.status === "FROZEN" && isOwner ? ["resume", "adjust-dates"] : []),
-    ...(sub.status !== "CANCELLED" && (isOwner || (pending && !Number(sub.paid))) ? ["cancel"] : []),
+    ...(pending && canManage ? ["approve"] : []),
+    ...(sub.status === "ACTIVE" && canManage ? ["change-plan", "freeze", "extend", "adjust-dates"] : []),
+    ...(sub.status === "FROZEN" && canManage ? ["resume", "adjust-dates"] : []),
+    ...(sub.status !== "CANCELLED" && (canManage || (pending && !Number(sub.paid))) ? ["cancel"] : []),
   ];
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
   const open = (name: string) => {

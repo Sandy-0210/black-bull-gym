@@ -30,6 +30,7 @@ function Gym() {
 }
 
 function Staff() {
+  const isOwner = useMe().roles.includes("OWNER"); // only the owner can disable logins or add owners
   const staff = useData<any[]>("/staff");
   const blank = { full_name: "", email: "", role: "RECEPTIONIST", secret: "" };
   const [form, setForm] = useState(blank);
@@ -38,9 +39,9 @@ function Staff() {
   return (
     <section className="space-y-3">
       <h2 className="font-semibold">Staff accounts</h2>
-      <Table head={["Name", "Email", "Role", "Status", ""]} rows={(staff.data ?? []).map((u) => [
+      <Table head={["Name", "Email", "Role", "Status", ...(isOwner ? [""] : [])]} rows={(staff.data ?? []).map((u) => [
         u.full_name, u.email, words(u.role), <Badge value={u.is_active ? "ACTIVE" : "DISABLED"} />,
-        <button className="btn-ghost" onClick={() => action.run(async () => { await api.post(`/staff/${u.id}/toggle`); staff.reload(); })}>{u.is_active ? "Disable" : "Enable"}</button>,
+        ...(isOwner ? [<button className="btn-ghost" onClick={() => action.run(async () => { await api.post(`/staff/${u.id}/toggle`); staff.reload(); })}>{u.is_active ? "Disable" : "Enable"}</button>] : []),
       ])} />
       <form className="card grid gap-3 sm:grid-cols-2" onSubmit={(e) => {
         e.preventDefault();
@@ -52,7 +53,7 @@ function Staff() {
       }}>
         <Field label="Name"><input required className="input" value={form.full_name} onChange={set("full_name")} /></Field>
         <Field label="Email"><input required type="email" className="input" value={form.email} onChange={set("email")} /></Field>
-        <Field label="Role"><select className="input" value={form.role} onChange={set("role")}><option value="RECEPTIONIST">Receptionist</option><option value="OWNER">Owner / Admin</option></select></Field>
+        <Field label="Role"><select className="input" value={form.role} onChange={set("role")}><option value="RECEPTIONIST">Receptionist</option>{isOwner && <option value="OWNER">Owner / Admin</option>}</select></Field>
         <Field label={supabase ? "Supabase user ID" : "Temporary password (10+)"}><input required type={supabase ? "text" : "password"} autoComplete="new-password" minLength={10} className="input" value={form.secret} onChange={set("secret")} /></Field>
         {action.error && <div className="sm:col-span-2"><Alert>{action.error}</Alert></div>}
         <button className="btn sm:col-span-2" disabled={action.busy}>Add staff member</button>
@@ -91,10 +92,10 @@ function Password() {
 }
 
 export default function Settings() {
-  const isOwner = useMe().roles.includes("OWNER");
+  const canManage = useMe().roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   return (
     <Page title="Settings">
-      {isOwner && <><Gym /><Staff /></>}
+      {canManage && <><Gym /><Staff /></>}
       <Password />
     </Page>
   );

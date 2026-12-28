@@ -105,11 +105,6 @@ def test_roles_are_enforced_by_the_api(gym):
     member = gym.member()
     assert gym.client.get("/members", headers=trainer).status_code == 403
     assert gym.client.get("/members", headers={}).status_code == 401
-    gym.post("/plans", {"name": "x", "duration_value": 1, "price": "1"}, who=gym.desk, expect=403)
-    assert gym.client.get("/whatsapp/settings", headers=gym.desk).status_code == 403
-    sub = gym.subscribe(member, gym.plan())
-    gym.post(f"/subscriptions/{sub['id']}/approve", {"reason": "please"}, who=gym.desk, expect=403)
-    assert "medical_notes" not in gym.get(f"/members/{member['id']}", gym.desk)["member"]
 
 
 def test_freeze_and_resume_extends_expiry(db, gym):
@@ -354,3 +349,13 @@ def test_fully_refunded_payment_leaves_the_payment_lists(gym):
     assert listed() == []
     assert gym.get(f"/members/{member['id']}")["payments"] == []
     assert gym.client.get("/reports/refunds.csv", headers=gym.owner).text.count("BB-R") == 2
+
+
+def test_receptionist_has_owner_access_except_disabling_logins(gym):
+    gym.post("/plans", {"name": "Desk plan", "duration_value": 1, "price": "1"}, who=gym.desk)
+    for path in ("/whatsapp/settings", "/settings", "/staff", "/reports/payments.csv", "/members/export.csv"):
+        assert gym.client.get(path, headers=gym.desk).status_code == 200, path
+    owner_id = next(u["id"] for u in gym.get("/staff") if u["role"] == "OWNER")
+    gym.post(f"/staff/{owner_id}/toggle", who=gym.desk, expect=403)
+    gym.post("/staff", {"email": "new@example.com", "full_name": "New", "role": "OWNER",
+                        "password": "a-long-test-password"}, who=gym.desk, expect=403)

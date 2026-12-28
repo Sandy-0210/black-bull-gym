@@ -36,7 +36,7 @@ function List({ title, items, empty }: { title: string; items: React.ReactNode[]
 }
 
 export default function Dashboard() {
-  const isOwner = useMe().roles.includes("OWNER");
+  const canManage = useMe().roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const { data, error } = useData("/dashboard");
   const alerts = useData<any[]>("/notifications");
   const dismiss = useAction();
@@ -46,7 +46,7 @@ export default function Dashboard() {
     ["Total members", k.total_members, "/members"], ["Active members", k.active_members],
     ["Expiring in 7 days", k.expiring_7_days, "/subscriptions?status=EXPIRING_SOON"], ["Expiring today", k.expiring_today, "/subscriptions?status=EXPIRING_SOON"],
     ["Expired", k.expired, "/subscriptions?status=EXPIRED"], ["New this month", k.new_this_month],
-    ...(isOwner ? [["Revenue this month", money(k.monthly_revenue), "/payments"] as [string, React.ReactNode, string]] : []),
+    ...(canManage ? [["Revenue this month", money(k.monthly_revenue), "/payments"] as [string, React.ReactNode, string]] : []),
     ["Pending payments", money(k.pending_payments), "/subscriptions"],
     ["Reminders sent (month)", k.whatsapp_sent, "/reminders"], ["Failed messages (month)", k.whatsapp_failed, "/reminders"],
   ];
@@ -73,7 +73,7 @@ export default function Dashboard() {
         })}
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
-        {isOwner && <Chart title="Monthly revenue (₹)" data={data.monthly} x="month" series={[["revenue", "Revenue", "#dc2626"]]} />}
+        {canManage && <Chart title="Monthly revenue (₹)" data={data.monthly} x="month" series={[["revenue", "Revenue", "#dc2626"]]} />}
         <Chart title="Member registrations" data={data.monthly} x="month" series={[["registrations", "Registrations", "#dc2626"]]} />
         <Chart title="Activations: new vs renewals" data={data.monthly} x="month" series={[["new", "New", "#dc2626"], ["renewals", "Renewals", "#a1a1aa"]]} />
         <Chart title="Expiry trend (next 6 months)" data={data.expiry_trend} x="month" series={[["expiring", "Expiring", "#dc2626"]]} />

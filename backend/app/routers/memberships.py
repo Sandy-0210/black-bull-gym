@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
-from ..deps import Ctx, get_owned, owner, staff
+from ..deps import Ctx, get_owned, staff
 from ..models import (
     Business, BusinessSettings, Member, MembershipPlan, Payment, PaymentAdjustment, Subscription,
 )
@@ -31,7 +31,7 @@ def plans(ctx: Ctx = Depends(staff)):
 
 
 @router.post("/plans", status_code=201)
-def create_plan(body: PlanIn, ctx: Ctx = Depends(owner)):
+def create_plan(body: PlanIn, ctx: Ctx = Depends(staff)):
     rules.price_breakdown(body.price, body.discount, body.joining_fee, body.tax_percent)
     plan = MembershipPlan(business_id=ctx.business_id, **body.model_dump())
     ctx.db.add(plan)
@@ -42,7 +42,7 @@ def create_plan(body: PlanIn, ctx: Ctx = Depends(owner)):
 
 
 @router.put("/plans/{plan_id}")
-def update_plan(plan_id: uuid.UUID, body: PlanIn, ctx: Ctx = Depends(owner)):
+def update_plan(plan_id: uuid.UUID, body: PlanIn, ctx: Ctx = Depends(staff)):
     rules.price_breakdown(body.price, body.discount, body.joining_fee, body.tax_percent)
     plan = get_owned(ctx, MembershipPlan, plan_id, "Plan")
     for key, value in body.model_dump().items():
@@ -53,7 +53,7 @@ def update_plan(plan_id: uuid.UUID, body: PlanIn, ctx: Ctx = Depends(owner)):
 
 
 @router.post("/plans/{plan_id}/remove", status_code=204)
-def remove_plan(plan_id: uuid.UUID, ctx: Ctx = Depends(owner)):
+def remove_plan(plan_id: uuid.UUID, ctx: Ctx = Depends(staff)):
     """Delete a plan. Memberships already sold keep their own copy of its name, duration and price."""
     plan = get_owned(ctx, MembershipPlan, plan_id, "Plan")
     for sold in ctx.db.scalars(select(Subscription).where(
@@ -121,9 +121,9 @@ def create_subscription(body: SubscriptionIn, response: Response, ctx: Ctx = Dep
     if db.scalar(select(Subscription.id).where(
             Subscription.member_id == member.id, Subscription.status == "PENDING_PAYMENT")):
         raise HTTPException(409, "This member already has an unpaid subscription. Collect payment or cancel it.")
-    if body.start_date and not ctx.is_owner:
+    if body.start_date and not ctx.can_manage:
         raise HTTPException(403, "Only the owner can set a custom start date")
-    if body.extra_discount and not ctx.is_owner:
+    if body.extra_discount and not ctx.can_manage:
         raise HTTPException(403, "Only the owner can give an extra discount")
 
     if body.plan_id:
@@ -133,7 +133,7 @@ def create_subscription(body: SubscriptionIn, response: Response, ctx: Ctx = Dep
         name, value, unit = plan.name, plan.duration_value, plan.duration_unit
         price, discount, fee, tax_pct = plan.price, plan.discount, plan.joining_fee, plan.tax_percent
     else:
-        if not ctx.is_owner or not body.custom_days or body.custom_price is None:
+        if not ctx.can_manage or not body.custom_days or body.custom_price is None:
             raise HTTPException(422, "Choose a plan (custom durations need the owner, days and a price)")
         name, value, unit = f"Custom ({body.custom_days} days)", body.custom_days, "DAY"
         price, discount, fee, tax_pct = body.custom_price, Decimal(0), Decimal(0), Decimal(0)
@@ -141,7 +141,7 @@ def create_subscription(body: SubscriptionIn, response: Response, ctx: Ctx = Dep
     previous = db.scalar(select(Subscription.id).where(
         Subscription.member_id == member.id, Subscription.status.in_(("ACTIVE", "FROZEN"))).limit(1))
     include_fee = previous is None if body.include_joining_fee is None else body.include_joining_fee
-    if body.include_joining_fee is False and previous is None and fee and not ctx.is_owner:
+    if body.include_joining_fee is False and previous is None and fee and not ctx.can_manage:
         raise HTTPException(403, "Only the owner can waive the joining fee")
     fee = fee if include_fee else Decimal(0)
     discount += body.extra_discount
@@ -160,7 +160,7 @@ def create_subscription(body: SubscriptionIn, response: Response, ctx: Ctx = Dep
         raise HTTPException(409, "This renewal is already being processed")
     rules.history(db, sub, "CREATED", ctx.user.id, amount=final, start=body.start_date)
     if final == 0:
-        if not ctx.is_owner:
+        if not ctx.can_manage:
             raise HTTPException(403, "Only the owner can grant a free membership")
         rules.activate(db, sub, ctx.today(), ctx.user.id, "no payment due")
     audit(db, ctx.business_id, ctx.user.id, "CREATE", "subscription", sub.id, amount=str(final))
@@ -179,7 +179,7 @@ def _finish(ctx: Ctx, sub: Subscription, action: str, **detail) -> dict:
 
 
 @router.post("/subscriptions/{sub_id}/approve")
-def approve(sub_id: uuid.UUID, body: ReasonIn, ctx: Ctx = Depends(owner)):
+def approve(sub_id: uuid.UUID, body: ReasonIn, ctx: Ctx = Depends(staff)):
     """Owner override: activate before the money is fully in."""
     sub = _locked(ctx, sub_id)
     if sub.status != "PENDING_PAYMENT":
@@ -189,14 +189,14 @@ def approve(sub_id: uuid.UUID, body: ReasonIn, ctx: Ctx = Depends(owner)):
 
 
 @router.post("/subscriptions/{sub_id}/freeze")
-def freeze(sub_id: uuid.UUID, body: ReasonIn, ctx: Ctx = Depends(owner)):
+def freeze(sub_id: uuid.UUID, body: ReasonIn, ctx: Ctx = Depends(staff)):
     sub = _locked(ctx, sub_id)
     rules.freeze(ctx.db, sub, ctx.today(), ctx.user.id, body.reason)
     return _finish(ctx, sub, "FREEZE", reason=body.reason)
 
 
 @router.post("/subscriptions/{sub_id}/resume")
-def resume(sub_id: uuid.UUID, ctx: Ctx = Depends(owner)):
+def resume(sub_id: uuid.UUID, ctx: Ctx = Depends(staff)):
     sub = _locked(ctx, sub_id)
     rules.resume(ctx.db, sub, ctx.today(), ctx.user.id)
     return _finish(ctx, sub, "RESUME")
@@ -207,7 +207,7 @@ def cancel(sub_id: uuid.UUID, body: ReasonIn, ctx: Ctx = Depends(staff)):
     sub = _locked(ctx, sub_id)
     if sub.status == "CANCELLED":
         raise HTTPException(409, "Already cancelled")
-    if (sub.status != "PENDING_PAYMENT" or rules.amount_paid(ctx.db, sub) > 0) and not ctx.is_owner:
+    if (sub.status != "PENDING_PAYMENT" or rules.amount_paid(ctx.db, sub) > 0) and not ctx.can_manage:
         raise HTTPException(403, "Only the owner can cancel a paid or active subscription")
     sub.status = "CANCELLED"
     for payment in ctx.db.scalars(select(Payment).where(
@@ -218,7 +218,7 @@ def cancel(sub_id: uuid.UUID, body: ReasonIn, ctx: Ctx = Depends(staff)):
 
 
 @router.post("/subscriptions/{sub_id}/extend")
-def extend(sub_id: uuid.UUID, body: ExtendIn, ctx: Ctx = Depends(owner)):
+def extend(sub_id: uuid.UUID, body: ExtendIn, ctx: Ctx = Depends(staff)):
     sub = _locked(ctx, sub_id)
     if sub.status != "ACTIVE":
         raise HTTPException(409, "Only an activated subscription can be extended")
@@ -227,7 +227,7 @@ def extend(sub_id: uuid.UUID, body: ExtendIn, ctx: Ctx = Depends(owner)):
 
 
 @router.post("/subscriptions/{sub_id}/adjust-dates")
-def adjust_dates(sub_id: uuid.UUID, body: DatesIn, ctx: Ctx = Depends(owner)):
+def adjust_dates(sub_id: uuid.UUID, body: DatesIn, ctx: Ctx = Depends(staff)):
     sub = _locked(ctx, sub_id)
     if sub.status not in ("ACTIVE", "FROZEN"):
         raise HTTPException(409, "Only an activated subscription has dates to adjust")
@@ -252,12 +252,12 @@ def _credit(ctx: Ctx, sub: Subscription) -> Decimal:
 
 
 @router.get("/subscriptions/{sub_id}/credit")
-def credit_preview(sub_id: uuid.UUID, ctx: Ctx = Depends(owner)):
+def credit_preview(sub_id: uuid.UUID, ctx: Ctx = Depends(staff)):
     return {"credit": _credit(ctx, get_owned(ctx, Subscription, sub_id, "Subscription"))}
 
 
 @router.post("/subscriptions/{sub_id}/change-plan", status_code=201)
-def change_plan(sub_id: uuid.UUID, body: ChangePlanIn, ctx: Ctx = Depends(owner)):
+def change_plan(sub_id: uuid.UUID, body: ChangePlanIn, ctx: Ctx = Depends(staff)):
     """Creates the new plan less a credit. The old one stays in force until the new one is paid."""
     old = _locked(ctx, sub_id)
     existing = ctx.db.scalar(select(Subscription).where(
@@ -384,7 +384,7 @@ def decide_payment(payment_id: uuid.UUID, decision: str, ctx: Ctx = Depends(staf
 
 
 @router.post("/payments/{payment_id}/refunds/new", status_code=201)
-def refund(payment_id: uuid.UUID, body: RefundIn, ctx: Ctx = Depends(owner)):
+def refund(payment_id: uuid.UUID, body: RefundIn, ctx: Ctx = Depends(staff)):
     """Records money returned to a member. It does not move money or cancel the membership."""
     payment = get_owned(ctx, Payment, payment_id, "Payment", lock=True)
     if payment.status != "VERIFIED":

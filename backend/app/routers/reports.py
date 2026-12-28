@@ -12,7 +12,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 from sqlalchemy import select
 
-from ..deps import Ctx, owner
+from ..deps import Ctx, staff
 from ..models import (
     Member, Payment, PaymentAdjustment, Subscription,
 )
@@ -122,7 +122,7 @@ def to_xlsx(header: list, rows: list) -> bytes:
 
 @router.get("/reports/{name}.{fmt}")
 def report(name: str, fmt: str, start: date | None = None, end: date | None = None,
-           plan_id: uuid.UUID | None = None, ctx: Ctx = Depends(owner)):
+           plan_id: uuid.UUID | None = None, ctx: Ctx = Depends(staff)):
     today = ctx.today()
     start, end = start or today.replace(day=1), end or today
     header, rows = build(ctx, name, start, end, plan_id)

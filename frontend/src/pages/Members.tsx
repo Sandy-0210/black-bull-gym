@@ -14,7 +14,7 @@ export const permanentWarning = (name: string) =>
   `Permanently remove ${name}? Their name, phone and other details are wiped. Payment amounts are kept. This cannot be undone.`;
 
 export default function Members() {
-  const isOwner = useMe().roles.includes("OWNER");
+  const canManage = useMe().roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
@@ -27,12 +27,12 @@ export default function Members() {
   const params = new URLSearchParams({ q, status, limit: String(SIZE), offset: String(page * SIZE), ...(plan && { plan_id: plan }) });
   const { data, error, reload } = useData(`/members?${params}`);
   const erasing = useAction();
-  const canErase = isOwner && status === "DEACTIVATED";
+  const canErase = canManage && status === "DEACTIVATED";
   const plans = useData<any[]>("/plans");
   return (
     <Page title="Members" error={error || exporting.error || erasing.error} actions={
       <>
-        {isOwner && <button className="btn-ghost" onClick={() => exporting.run(() => api.download("/members/export.csv", "members.csv"))}><Download size={15} /> Export</button>}
+        {canManage && <button className="btn-ghost" onClick={() => exporting.run(() => api.download("/members/export.csv", "members.csv"))}><Download size={15} /> Export</button>}
         <button className="btn" onClick={() => setAdding(true)}><Plus size={16} /> Add member</button>
       </>
     }>

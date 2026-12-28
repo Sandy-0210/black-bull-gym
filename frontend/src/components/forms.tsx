@@ -30,7 +30,7 @@ const GENDERS = ["Male", "Female", "Other"] as const;
 
 export function MemberForm({ member, onClose, onSaved }: { member?: any; onClose: () => void; onSaved: (m: any) => void }) {
   const me = useMe();
-  const isOwner = me.roles.includes("OWNER");
+  const canManage = me.roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const { error, busy, run } = useAction();
   const { register, handleSubmit, watch, formState: { errors } } = useForm({
     resolver: zodResolver(memberSchema),
@@ -52,7 +52,7 @@ export function MemberForm({ member, onClose, onSaved }: { member?: any; onClose
     const body: Record<string, unknown> = { ...fields };
     if (same_whatsapp) body.whatsapp_number = null; // the server then uses the phone number
     for (const k of ["whatsapp_number", "email"]) body[k] = body[k] || null;
-    if (!isOwner) { delete body.medical_notes; delete body.medical_consent; }
+    if (!canManage) { delete body.medical_notes; delete body.medical_consent; }
     onSaved(member ? await api.put(`/members/${member.id}`, body) : await api.post("/members", body));
   }));
   const input = (name: keyof z.infer<typeof memberSchema>, label: string, type = "text", wide = false) => (
@@ -76,7 +76,7 @@ export function MemberForm({ member, onClose, onSaved }: { member?: any; onClose
         {input("emergency_contact", "Emergency contact (optional)")}
         {input("address", "Address", "text", true)}
         <Field label="Admin notes" wide><textarea className="input" rows={2} {...register("admin_notes")} /></Field>
-        {isOwner && (
+        {canManage && (
           <>
             <Field label="Medical / fitness notes (owner only)" error={errors.medical_notes?.message as string | undefined} wide>
               <textarea className="input" rows={2} {...register("medical_notes")} />
@@ -102,7 +102,7 @@ export function MemberForm({ member, onClose, onSaved }: { member?: any; onClose
 /** Choose a plan, then (optionally) take the payment straight away. */
 export function RenewForm({ member, onClose, onDone }: { member: any; onClose: () => void; onDone: () => void }) {
   const me = useMe();
-  const isOwner = me.roles.includes("OWNER");
+  const canManage = me.roles.some((r) => r === "OWNER" || r === "RECEPTIONIST");
   const plans = useData<any[]>("/plans");
   const [planId, setPlanId] = useState("");
   const [start, setStart] = useState("");
@@ -133,7 +133,7 @@ export function RenewForm({ member, onClose, onDone }: { member: any; onClose: (
             ))}
           </select>
         </Field>
-        {isOwner && (
+        {canManage && (
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Start date (optional)"><input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
             <Field label="Extra discount"><input type="number" min="0" step="0.01" className="input" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>

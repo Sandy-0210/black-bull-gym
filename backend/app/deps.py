@@ -28,8 +28,9 @@ class Ctx:
         return self.business.id
 
     @property
-    def is_owner(self) -> bool:
-        return "OWNER" in self.roles
+    def can_manage(self) -> bool:
+        """The receptionist has the owner's access; only disabling logins and adding owners stay with the owner."""
+        return bool(self.roles & {"OWNER", "RECEPTIONIST"})
 
     def today(self) -> date:
         return today_for(self.business)
@@ -82,7 +83,7 @@ def super_admin(ctx: Ctx = Depends(current_user)) -> Ctx:
     return ctx
 
 
-owner = require("OWNER")
+owner_only = require("OWNER")
 staff = require("OWNER", "RECEPTIONIST")
 
 

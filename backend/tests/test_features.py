@@ -84,7 +84,7 @@ def test_every_report_in_every_format(gym):
         for fmt in ("csv", "xlsx", "pdf"):
             r = gym.client.get(f"/reports/{name}.{fmt}", headers=gym.owner)
             assert r.status_code == 200, (name, fmt, r.text)
-    assert gym.client.get("/reports/payments.csv", headers=gym.desk).status_code == 403
+    assert gym.client.get("/reports/payments.csv", headers=gym.desk).status_code == 200
 
 
 def test_messages_wait_for_manual_sending_without_meta(db, gym, monkeypatch):

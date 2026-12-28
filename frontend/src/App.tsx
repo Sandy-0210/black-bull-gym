@@ -27,7 +27,7 @@ const NAV = [
   { to: "/subscriptions", label: "Subscriptions & Renewals", icon: RefreshCw },
   { to: "/reminders", label: "WhatsApp Reminders", icon: MessageCircle },
   { to: "/payments", label: "Payments", icon: CreditCard },
-  { to: "/reports", label: "Reports", icon: BarChart3, owner: true },
+  { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/settings", label: "Settings", icon: Cog },
 ];
 
@@ -59,10 +59,9 @@ export default function App() {
   if (!ready) return null;
   if (!me) return <Login onSignedIn={load} notice={error} />;
 
-  const isOwner = me.roles.includes("OWNER");
-  const isStaff = isOwner || me.roles.includes("RECEPTIONIST");
+  const isStaff = me.roles.includes("OWNER") || me.roles.includes("RECEPTIONIST");
   const isSuper = me.roles.includes("SUPER_ADMIN");
-  const nav = isStaff ? NAV.filter((n) => isOwner || !n.owner)
+  const nav = isStaff ? NAV
     : me.roles.includes("MEMBER") ? [{ to: "/", label: "My membership", icon: Dumbbell }, { to: "/settings", label: "Settings", icon: Cog }]
     : [];
 
@@ -103,7 +102,7 @@ export default function App() {
               <Route path="/subscriptions" element={<Subscriptions />} />
               <Route path="/reminders" element={<Reminders />} />
               <Route path="/payments" element={<Payments />} />
-              {isOwner && <Route path="/reports" element={<Reports />} />}
+              {isStaff && <Route path="/reports" element={<Reports />} />}
               <Route path="/settings" element={<Settings />} />
               {isSuper && <Route path="/platform" element={<Platform />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
