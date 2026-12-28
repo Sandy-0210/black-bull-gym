@@ -40,7 +40,13 @@ function Staff() {
       <h2 className="font-semibold">Staff accounts</h2>
       <Table head={["Name", "Email", "Role", "Status", ""]} rows={(staff.data ?? []).map((u) => [
         u.full_name, u.email, words(u.role), <Badge value={u.is_active ? "ACTIVE" : "DISABLED"} />,
-        <button className="btn-ghost" onClick={() => action.run(async () => { await api.post(`/staff/${u.id}/toggle`); staff.reload(); })}>{u.is_active ? "Disable" : "Enable"}</button>,
+        <div className="flex justify-end gap-2">
+          <button className="btn-ghost" onClick={() => action.run(async () => { await api.post(`/staff/${u.id}/toggle`); staff.reload(); })}>{u.is_active ? "Disable" : "Enable"}</button>
+          {!u.is_active && <button className="btn-ghost text-bull" onClick={() => {
+            if (window.confirm(`Remove ${u.full_name} (${u.email})? This login is deleted and cannot be restored.`))
+              action.run(async () => { await api.post(`/staff/${u.id}/remove`); staff.reload(); });
+          }}>Remove</button>}
+        </div>,
       ])} />
       <form className="card grid gap-3 sm:grid-cols-2" onSubmit={(e) => {
         e.preventDefault();

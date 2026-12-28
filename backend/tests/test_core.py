@@ -360,3 +360,13 @@ def test_receptionist_has_owner_access_except_staff_accounts(gym):
     gym.post(f"/staff/{owner_id}/toggle", who=gym.desk, expect=403)
     gym.post("/staff", {"email": "new@example.com", "full_name": "New", "role": "RECEPTIONIST",
                         "password": "a-long-test-password"}, who=gym.desk, expect=403)
+
+
+def test_disabled_staff_can_be_removed_and_the_email_reused(gym):
+    desk = next(u for u in gym.get("/staff") if u["role"] == "RECEPTIONIST")
+    gym.post(f"/staff/{desk['id']}/remove", expect=409)  # must be disabled first
+    gym.post(f"/staff/{desk['id']}/toggle", expect=204)
+    gym.post(f"/staff/{desk['id']}/remove", expect=204)
+    assert desk["id"] not in [u["id"] for u in gym.get("/staff")]
+    gym.post("/staff", {"email": desk["email"], "full_name": "Again", "role": "RECEPTIONIST",
+                        "password": "a-long-test-password"})

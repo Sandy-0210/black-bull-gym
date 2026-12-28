@@ -195,3 +195,21 @@ def toggle_staff(user_id: uuid.UUID, ctx: Ctx = Depends(owner_only)):
     user.token_version += 1
     audit(ctx.db, ctx.business_id, ctx.user.id, "TOGGLE", "user", user.id, active=user.is_active)
     ctx.db.commit()
+
+
+@router.post("/staff/{user_id}/remove", status_code=204)
+def remove_staff(user_id: uuid.UUID, ctx: Ctx = Depends(owner_only)):
+    """Take away a disabled login for good. The row stays, listed nowhere, so past actions still point to it."""
+    user = get_owned(ctx, User, user_id, "User")
+    roles = ctx.db.scalars(select(UserRole).where(UserRole.user_id == user.id)).all()
+    if not roles or any(r.role == "MEMBER" for r in roles):
+        raise HTTPException(404, "User not found")
+    if user.is_active:
+        raise HTTPException(409, "Disable this login first")
+    for role in roles:
+        ctx.db.delete(role)
+    user.email = f"removed-{user.id}@invalid.example"  # frees the address for a new login
+    user.auth_provider_id = None
+    user.token_version += 1
+    audit(ctx.db, ctx.business_id, ctx.user.id, "DELETE", "user", user.id)
+    ctx.db.commit()
